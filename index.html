@@ -316,7 +316,7 @@ function taskHtml(t, score){
     const req = t.r.map(r => by[reqId(r)]).filter(Boolean);
     if (req.length) h += '<p class="why">Requires: ' + req.map(r => '<span class="chip ' + (isDone(r.i) ? 'ok' : '') + '">' + esc(r.n) + '</span>').join('') + '</p>';
     if (t.wq != null && llqNeed(t)) h += '<p class="why">Opens after ' + llqNeed(t) + ' ' + esc(t.t) + ' LL' + t.wl + ' quests are done (you have ' + (trDone[t.t + '|' + t.wl] || 0) + ').</p>'; else if (t.gv) h += '<p class="why">Opens after about ' + Math.max(...t.gv.map(g => g[1])) + ' ' + esc(t.t) + ' quests are done (you have ' + (trDone[t.t] || 0) + ').</p>';
-    if (t.tq) h += '<p class="why">' + (t.tqEst ? 'Probably needs loyalty level (estimated from the quest tier): ' : 'Requires loyalty level: ') + '' + t.tq.map(([tr, l]) => esc(tr) + ' LL' + l).join(', ') + '</p>';
+    if (t.tq) h += '<p class="why">' + 'Requires loyalty level: ' + '' + t.tq.map(([tr, l]) => esc(tr) + ' LL' + l).join(', ') + '</p>';
     const un = unlockInfo(t);
     if (un.length) h += '<p class="why">Unlocks at trader: ' + un.map(u => '<span class="chip">' + esc(u.nm) + ' · ' + esc(u.tr) + ' LL' + u.ll + '</span>').join('') + '</p>';
     if (t.rp) h += '<p class="why">Reputation: ' + t.rp.map(([tr, s]) => esc(tr) + ' ' + (s > 0 ? '+' : '') + s).join(', ') + ' · ' + (t.x || 0).toLocaleString('en') + ' XP</p>';
@@ -425,7 +425,7 @@ function vAjustes(){
 
 
 
-let trDone = {}, INTRO = new Set();
+let trDone = {}, INTRO = new Set(), TR_UNLOCK = {};
 const bump = (cnt, t) => { cnt[t.t] = (cnt[t.t] || 0) + 1; if (t.wl) cnt[t.t + '|' + t.wl] = (cnt[t.t + '|' + t.wl] || 0) + 1; };
 function countTr(){ trDone = {}; for (const id in S.done) { const t = by[id]; if (t) bump(trDone, t); } }
 // wiki: 'LL quests' = how many of this trader's quests at the same loyalty level must be done first
@@ -448,6 +448,8 @@ function route(goal, cur){
   const why = new Map(), needed = new Set();
   const addNeed = id => { if (!by[id] || !facOk(by[id])) return; needed.add(id); for (const a of ancestors(id)) if (facOk(by[a])) needed.add(a); };
   if (goal === 'kappa') for (const id of kappaSet) addNeed(id); else addNeed(goal.slice(2));
+  // a quest that needs loyalty with a locked trader (Jaeger, Ref) also needs the quest that unlocks that trader
+  for (const id of [...needed]) for (const [tr] of (by[id].tq || [])) if (TR_UNLOCK[tr]) addNeed(TR_UNLOCK[tr]);
   for (const id of needed) why.set(id, goal === 'kappa' && kappaSet.has(id) ? 'kappa' : id === goal.slice(2) ? 'goal' : 'pre');
   // Fixed route planned from a fresh level-1 character, so ticking quests never moves them around
   // Fixed mode plans from a fresh level-1 character; Smart mode plans from your real progress
@@ -778,19 +780,22 @@ async function boot(){
     const r = await fetch('eft.json'); D = await r.json();
   } catch(e) { $('#view').innerHTML = '<p>Could not load quest data. Reload the page.</p>'; return; }
   T = D.tasks; by = Object.fromEntries(T.map(t => [t.i, t]));
-  // Game rules tarkov.dev doesn't encode: Ground Zero intro first, Jaeger after "Introduction", Ref after "Easy Money - Part 1"
+  // Ground Zero intro quests are only used for sorting; Jaeger and Ref open after the quests tarkov.dev lists as unlocking them
   const intro = T.filter(t => t.m === 'Ground Zero' && t.l === 1 && !t.r.length && !t.gv).map(t => t.i);
   const jIntro = T.find(t => t.n === 'Introduction' && t.t === 'Mechanic'), refIntro = T.filter(t => t.n.startsWith('Easy Money - Part 1')).map(t => t.i);
   INTRO = new Set(intro);
+  if (jIntro) TR_UNLOCK.Jaeger = jIntro.i; if (refIntro[0]) TR_UNLOCK.Ref = refIntro[0];
+  // Only tarkov.dev unlock rules: quest, trader-loyalty and level requirements, quest-count counters,
+  // plus the two trader unlocks tarkov.dev lists as quest rewards (Jaeger, Ref)
   for (const t of T) {
-    if (INTRO.has(t.i)) continue;
-    const extra = [...intro];
-    if (t.t === 'Jaeger' && jIntro) extra.push(jIntro.i);
+    const extra = [];
+    if (t.t === 'Jaeger' && jIntro && t.i !== jIntro.i) extra.push(jIntro.i);
     if (t.t === 'Ref' && !refIntro.includes(t.i)) extra.push(...refIntro);
-    for (const x of extra) if (x !== t.i && !t.r.some(r => reqId(r) === x)) t.r.push(x);
-    if (t.wl) { t.tq = t.wl > 1 ? [[t.t, t.wl]] : undefined; t.tqEst = 0; }
+    for (const x of extra) if (!t.r.some(r => reqId(r) === x)) t.r.push(x);
+    // loyalty tier of a quest = the size of its tarkov.dev reputation reward (0.1 / 0.25 / 0.75 / 1.5 = LL1-4)
+    if (t.wl > 1 && !(t.tq || []).some(x => x[0] === t.t)) t.tq = [...(t.tq || []), [t.t, t.wl]];
     if (t.kl) t.l = Math.max(t.l || 1, t.kl);
-    if (!t.l) { t.l = 1; if (!t.wl && MAIN_TR.includes(t.t) && !t.tq && t.x) { const tier = t.x <= 4500 ? 1 : t.x <= 16000 ? 2 : t.x <= 36800 ? 3 : 4; if (tier > 1) { t.tq = [[t.t, tier]]; t.tqEst = 1; } } }
+    if (!t.l) t.l = 1;
   }
   for (const t of T) for (const r of t.r) (kids[reqId(r)] = kids[reqId(r)] || []).push(t.i);
   const col = T.find(t => t.i === '5c51aac186f77432ea65c552');
