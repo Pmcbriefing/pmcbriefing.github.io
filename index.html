@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tarkov · Quests</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: field report, dry and useful. IDEA: a PMC ops folder — quest cards with red tape.
+   PICTURE: the tool itself: big Kappa meter + priority list on top.
+   COLOUR/TYPE: deep olive, bone ink, red-tape accent; Barlow Condensed + Barlow.
+   LAYOUT: header with level/faction, tabs, one column of cards up to 1100px. */
+:root{color-scheme:light dark;--bg:light-dark(#e8e4d4,#1c1f18);--card:light-dark(#f6f3e8,#262a21);--line:light-dark(#c9c3ab,#3a4032);--ink:light-dark(#1d2018,#e4dfcb);--mut:light-dark(#5d5f51,#a5a48e);--acc:light-dark(#b3321f,#e0533a);--ok:light-dark(#3d6b2c,#8fbf6a);--k:light-dark(#6a4fa0,#b49cf0);--chip:light-dark(#e1dcc6,#323729)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.cond{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:600;line-height:1.1;margin:0}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.wrap{max-width:1100px;margin:0 auto;padding:0 max(4vw,14px)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{border-bottom:1px solid var(--line);padding:18px 0 0}
+.top{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:end;justify-content:space-between}
+h1{font-size:clamp(30px,5vw,44px);letter-spacing:.01em}
+h1 b{color:var(--acc);font-weight:700}
+.sub{color:var(--mut);font-size:14px}
+.ctl{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+.ctl label{display:grid;gap:2px;font-size:13px;color:var(--mut)}
+.ctl input,.ctl select,.inp{min-height:40px;border:1px solid var(--line);background:var(--card);border-radius:6px;padding:6px 10px;font-size:16px}
+.ctl input[type=number]{width:84px}
+nav{display:flex;gap:4px;overflow-x:auto;margin-top:14px}
+nav a{flex:none;padding:10px 14px;text-decoration:none;color:var(--mut);font:600 18px "Barlow Condensed",sans-serif;border-bottom:3px solid transparent}
+nav a.on{color:var(--ink);border-color:var(--acc)}
+#sync{font-size:12px;color:var(--mut)}
+</style>
+<header><div class="wrap">
+ <div class="top">
+  <div><h1>Tarkov <b>·</b> Quests</h1><div class="sub" id="meta">Loading data from tarkov.dev…</div></div>
+  <div class="ctl">
+   <span id="sync"></span>
+  </div>
+ </div>
+ <nav id="nav"><a href="#roadmap">Roadmap</a><a href="#priority">Priority</a><a href="#quests">Quests</a><a href="#items">Items</a><a href="#kappa">Kappa</a><a href="#settings">Settings</a><a href="#skipped">Skipped</a></nav>
+</div></header>
+
+<style>
+main{padding:20px 0 60px}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:18px;margin-bottom:22px}
+@media(max-width:760px){.hero{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
+.meter{height:16px;border-radius:8px;background:var(--chip);overflow:hidden;margin:10px 0 6px}
+.meter i{display:block;height:100%;background:var(--k)}
+.big{font:700 clamp(40px,7vw,56px)/1 "Barlow Condensed",sans-serif}
+.goals{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 14px}
+.tog{min-height:40px;border:1px solid var(--line);border-radius:20px;padding:6px 14px;background:transparent;cursor:pointer}
+.tog[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip{display:inline-block;font-size:13px;padding:1px 8px;border-radius:10px;background:var(--chip);white-space:nowrap;margin:2px 4px 2px 0}
+.chip.k{background:var(--k);color:#fff}.chip.a{background:var(--acc);color:#fff}.chip.ok{background:var(--ok);color:#fff}
+.mut{color:var(--mut)}
+.sec{font-size:24px;margin:22px 0 10px}
+</style>
+<main><div class="wrap" id="view"><p class="mut">Loading…</p></div></main>
+<footer class="wrap" style="padding:0 max(4vw,14px) 40px;color:var(--mut);font-size:13px"><b>Sources:</b> quests, items, traders and maps from <a href="https://tarkov.dev" target="_blank" rel="noopener">tarkov.dev</a>; quest locations, loyalty requirements and unlock counts from the <a href="https://escapefromtarkov.fandom.com" target="_blank" rel="noopener">Escape from Tarkov Wiki</a> (<a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener">CC BY-SA</a>). Trader portraits and item icons © Battlestate Games. Fan-made tool, not affiliated with or endorsed by Battlestate Games. Progress is saved in your own browser.</footer>
+
+<style>
+.task{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--line);border-radius:8px;margin:0 0 10px}
+.task.dn{background:color-mix(in srgb,var(--ok) 14%,var(--card))}
+.task.av{border-left-color:var(--acc)}.task.dn{border-left-color:var(--ok)}.task.kp{border-left-color:var(--k)}
+.th{display:flex;gap:12px;align-items:center;padding:10px 12px;cursor:pointer}
+.th .nm{flex:1}
+.th h3{font-size:20px}
+.score{font:700 22px "Barlow Condensed",sans-serif;color:var(--acc);min-width:42px;text-align:right}
+.btn{min-height:40px;min-width:44px;border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:6px 12px;cursor:pointer}
+.btn.p{background:var(--acc);color:#fff;border-color:var(--acc)}
+.btn.g{background:var(--ok);color:#fff;border-color:var(--ok)}
+.tb{padding:4px 14px 14px;border-top:1px dashed var(--line)}
+.obj{display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
+.obj:last-child{border:0}
+.obj .tx{flex:1}
+.obj.done .tx{text-decoration:line-through;color:var(--mut)}
+.ck{width:24px;height:24px;accent-color:var(--ok);flex:none}
+.ctr{display:flex;align-items:center;gap:4px;flex:none}
+.ctr button{width:36px;height:36px;border:1px solid var(--line);background:var(--bg);border-radius:6px;cursor:pointer}
+.ctr span{min-width:54px;text-align:center;font-weight:600;white-space:nowrap}
+.why{font-size:14px;color:var(--mut);margin-top:2px}
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.filters .inp{flex:1 1 160px}
+.irow.got{background:color-mix(in srgb,var(--ok) 28%,var(--card))}.irow.got .tx b::after{content:" — handed in";color:var(--ok);font-weight:600}
+.irow{display:flex;gap:10px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line)}
+.irow .tx{flex:1}
+.lst{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+a{color:var(--acc)}
+textarea{width:100%;min-height:120px;font:13px ui-monospace,monospace;border:1px solid var(--line);border-radius:6px;background:var(--card);padding:8px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+</style>
+
+
+<style>
+.rm-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:18px;margin-bottom:18px}
+@media(max-width:760px){.rm-top{grid-template-columns:minmax(0,1fr)}}
+.strip{display:flex;gap:6px;overflow-x:auto;padding:4px 0 10px;margin-bottom:8px}
+.stg{flex:0 0 120px;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:8px 10px;cursor:pointer;text-align:left;position:relative;overflow:hidden}
+.stg b{display:block;font:600 17px "Barlow Condensed",sans-serif}
+.stg i{position:absolute;left:0;bottom:0;height:4px;background:var(--ok)}
+.stg.cur{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.stage{position:relative;padding-left:30px;margin:0 0 8px}
+.stage::before{content:"";position:absolute;left:11px;top:34px;bottom:0;width:3px;background:var(--line)}
+.stage h2{font-size:24px;margin:18px 0 4px;display:flex;align-items:center;gap:10px}
+.stage h2 .dot{position:absolute;left:2px;width:21px;height:21px;border-radius:50%;background:var(--card);border:3px solid var(--acc)}
+.stage.full h2 .dot{background:var(--ok);border-color:var(--ok);color:#fff;font-size:13px;display:grid;place-items:center;line-height:1}
+.node{display:flex;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:6px 0}
+.node.next{border-color:var(--acc);box-shadow:inset 4px 0 0 var(--acc)}
+.node.dn{background:color-mix(in srgb,var(--ok) 16%,var(--card));border-color:var(--ok)}
+.node.dn h3{text-decoration:line-through;text-decoration-color:var(--ok)}
+.btn.g{background:var(--ok);color:#fff;border-color:var(--ok);font-weight:600}
+.node .nm{flex:1}
+.node h3{font-size:18px}
+.face{flex:none;border-radius:6px;object-fit:cover;border:1px solid var(--line);background:var(--chip);display:inline-grid;place-items:center;font:600 14px "Barlow Condensed",sans-serif}
+.wk{display:inline-block;font:500 14px Barlow,sans-serif;color:var(--acc);text-decoration:none;margin-left:6px;white-space:nowrap}
+.wk:hover{text-decoration:underline}
+.node.dn h3 .wk{text-decoration:none}
+.loot{background:color-mix(in srgb,var(--k) 10%,var(--card));border:1px dashed var(--k);border-radius:8px;padding:10px 14px;margin:8px 0}
+.loot summary{cursor:pointer}.ico{flex:none;width:32px;height:32px;border-radius:4px;border:1px solid var(--line);background:#2a2d25 url(icons.webp) no-repeat}
+.loot ul{margin:6px 0 0;padding:0;list-style:none}.loot li{margin:2px 0;display:flex;gap:10px;align-items:center;padding:4px 0;border-bottom:1px solid color-mix(in srgb,var(--k) 20%,transparent)}.loot li:last-child{border:0}.loot .lt{flex:1}.loot .face{border-radius:4px;font-size:10px}.loot li{gap:6px}.loot li.got .lt{text-decoration:line-through;color:var(--mut)}
+.raid{margin:10px 0 4px}.rh{font:600 18px "Barlow Condensed",sans-serif;color:var(--acc);margin:12px 0 2px;border-bottom:1px solid var(--line);padding-bottom:2px}
+.brief{background:var(--card);border:1px solid var(--acc);border-radius:8px;padding:8px 12px;margin:6px 0 8px}.brief summary{cursor:pointer;font:600 17px "Barlow Condensed",sans-serif}.brief .obj{padding:4px 0}.bq{display:flex;gap:6px;align-items:center;font-size:13px;margin-top:8px}.bq .face{font-size:9px}
+.node .btn.sk{min-width:0;padding:6px 10px;color:var(--mut);background:transparent;margin-right:4px}
+.node.skq{opacity:.6;border-style:dashed}
+.hit{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}.hit:last-child{border:0}.hit .nm{flex:1}
+.node.flash{box-shadow:0 0 0 3px var(--k);transition:box-shadow .3s}
+.modes{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}.nr{margin-bottom:18px;border-color:var(--acc)}.nr .chip{display:inline-flex;align-items:center;gap:4px;padding:2px 8px 2px 2px}.nr .face{font-size:8px}.nr .chip .ck{width:18px;height:18px;margin:0 2px 0 4px}
+.node .n{font:700 15px "Barlow Condensed",sans-serif;color:var(--mut);min-width:28px}
+</style>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const MAIN_TR = ['Prapor','Therapist','Skier','Peacekeeper','Mechanic','Ragman','Jaeger'];
+const CAT = {ammo:'Ammo',armor:'Armor',gun:'Weapon',mod:'Mod',meds:'Meds',bag:'Backpack',cont:'Container',melee:'Melee',nade:'Grenade',key:'Key',barter:'Barter',food:'Food',otro:'Other'};
+const GOALS = [['kappa','Kappa'],['ammo','Better ammo'],['armor','Better armor'],['gun','Weapons'],['rep','Rep for LL4'],['open','Unlock quests']];
+const LS = 'eftTracker.v1';
+let D, T = [], by = {}, kids = {}, kappaSet = new Set(), db = null, saveTimer = null, chain = Promise.resolve();
+let S = {lvl:1, fac:'USEC', done:{}, obj:{}, tl:{}, fence:0, goals:{kappa:1,ammo:1,armor:1,gun:0,rep:1,open:1}, cascade:1, goal:'kappa', skip:['Peacekeeper'], ts:0};
+const recent = new Set();
+const ui = {rq: '', q:'', st:'av', tr:'', map:'', kap:0, open:{}, iscope:'av', iq:''};
+try { const l = JSON.parse(localStorage.getItem(LS)); if (l) S = {...S, ...l}; } catch(e) {}
+
+function save(){
+  S.ts = Date.now();
+  try { localStorage.setItem(LS, JSON.stringify(S)); } catch(e) {}
+  if (!db) return;
+  clearTimeout(saveTimer); $('#sync').textContent = 'Saving…';
+  saveTimer = setTimeout(() => {
+    chain = chain.then(() => db.doc('progress/main').set(JSON.parse(JSON.stringify(S))))
+      .then(() => { $('#sync').textContent = 'Saved to your account'; }, () => { $('#sync').textContent = 'Saved in this browser only'; });
+  }, 900);
+}
+
+const reqId = r => r.split('|')[0];
+const isDone = id => !!S.done[id];
+const facOk = t => !t.f || t.f === S.fac;
+const reqsOk = t => t.r.every(r => isDone(reqId(r)));
+function status(t){
+  if (isDone(t.i)) return 'dn';
+  if (!facOk(t)) return 'nf';
+  if (!reqsOk(t) || !gvOk(t, trDone)) return 'lk';
+  if (t.l > S.lvl) return 'lv';
+  return 'av';
+}
+function ancestors(id, s = new Set()){ for (const r of (by[id]?.r || [])) { const a = reqId(r); if (!s.has(a) && by[a]) { s.add(a); ancestors(a, s); } } return s; }
+function descendants(id){ const out = new Map(), q = [[id,0]]; while (q.length) { const [x,dpt] = q.shift(); for (const c of (kids[x]||[])) if (!out.has(c)) { out.set(c, dpt+1); q.push([c, dpt+1]); } } return out; }
+
+const FACES = ['prapor','therapist','fence','skier','peacekeeper','mechanic','ragman','jaeger','lightkeeper','btr-driver','ref'];
+const face = (tr, sz) => { const f = String(tr).toLowerCase().replace(/ /g, '-'); return FACES.includes(f) ? '<img class="face" src="traders/' + f + '.jpg" alt="' + esc(tr) + '" title="' + esc(tr) + '" width="' + (sz || 48) + '" height="' + (sz || 48) + '">' : '<span class="face ft" title="' + esc(tr) + '" style="width:' + (sz || 48) + 'px;height:' + (sz || 48) + 'px">' + esc(String(tr).slice(0, 2)) + '</span>'; };
+const mapsOf = t => t.ms ? t.ms.map(esc).join(' + ') : t.hand ? 'Hand-in only' : 'Any map';
+// level you need to be to get the quest: its own minimum, or the player level its trader loyalty level asks for
+const reqLvl = t => { let l = t.l || 1; for (const [tr, ll] of (t.tq || [])) { const row = ((D.traders.find(x => x.n === tr) || {lv: []}).lv.find(r => r[0] === ll)); if (row) l = Math.max(l, row[1]); } return l; };
+const lvlTxt = t => 'Lvl ' + reqLvl(t) + (t.tq && t.tq.length ? ' (' + t.tq.map(([tr, ll]) => esc(tr) + ' LL' + ll).join(', ') + ')' : '');
+const wiki = t => t.w ? ' <a class="wk" href="https://escapefromtarkov.fandom.com/wiki/' + esc(encodeURI(t.w)) + '" target="_blank" rel="noopener">(WIKI)</a>' : '';
+const ico = id => { const i = D.icons ? D.icons[id] : null; return i == null ? '' : '<span class="ico" title="' + esc(item(id)[1]) + '" style="background-size:512px ' + (D.iconRows || 15) * 32 + 'px;background-position:-' + (i % 16) * 32 + 'px -' + Math.floor(i / 16) * 32 + 'px"></span>'; };
+const item = id => D.items[id] || ['?','Unknown item','otro'];
+// find+hand-in of the same item share one counter; anything else (e.g. two cameras in two places) is tracked per objective
+function objKey(t, o, i){ return o.it && o.it.length === 1 && ['findItem','giveItem'].includes(o.y) ? t.i + '|' + o.it[0] + (o.fir ? 'f' : '') : t.i + ':' + i; }
+function objNeed(o){ return o.c || 1; }
+// a completed quest counts every objective (and item hand-in) as fully done
+function objProg(t, o, i){ return isDone(t.i) ? objNeed(o) : Math.min(S.obj[objKey(t,o,i)] || 0, objNeed(o)); }
+const counted = o => !!(o.it || o.any || (o.y === 'shoot' && (o.c || 1) > 1));
+
+function unlockInfo(t){
+  return (t.u || []).map(u => { const it = item(u[0]); return {id:u[0], sh:it[0], nm:it[1], cat:it[2], st:it[3], tr:u[1], ll:u[2]}; });
+}
+function value(t, reasons){
+  let v = 0; const g = S.goals, R = reasons || [];
+  if (g.kappa && kappaSet.has(t.i)) { v += 100; R.push(['k','Kappa chain']); }
+  for (const u of unlockInfo(t)) {
+    if (g.ammo && u.cat === 'ammo') { const p = u.st || 0, w = p >= 40 ? 45 : p >= 30 ? 22 : 6; v += w; R.push([w > 20 ? 'a' : '', u.sh + (p ? ' (pen ' + p + ')' : '')]); }
+    if (g.armor && u.cat === 'armor') { const c = u.st || 4, w = c >= 5 ? 35 : c >= 4 ? 18 : 6; v += w; R.push([w > 20 ? 'a' : '', u.sh + (u.st ? ' (class ' + c + ')' : '')]); }
+    if (g.gun && u.cat === 'gun') { v += 12; R.push(['', u.sh]); }
+  }
+  if (g.rep) for (const [tr, s] of (t.rp || [])) if (MAIN_TR.includes(tr) && (S.tl[tr] || 1) < 4 && s > 0) { v += Math.min(s * 30, 30); R.push(['', '+' + s + ' ' + tr]); }
+  return v;
+}
+function priority(t){
+  const reasons = []; let v = value(t, reasons);
+  const des = descendants(t.i); let fut = 0, open = 0;
+  for (const [d, dist] of des) { const dt = by[d]; if (!dt || isDone(d) || !facOk(dt)) continue; open++; fut += value(dt) * Math.pow(.6, dist - 1) * .45; }
+  if (S.goals.open && open) { v += Math.min(open * 1.5, 40); R_open(reasons, open); }
+  if (fut >= 1) reasons.push(['', 'Leads to useful rewards']);
+  return {t, v: Math.round(v + Math.min(fut, 120)), reasons, open};
+}
+function R_open(r, n){ r.push(['', 'Unlocks ' + n + (n > 1 ? ' quests' : ' quest')]); }
+
+function objHtml(t, o, i){
+  const k = esc(objKey(t,o,i)), need = objNeed(o), p = objProg(t,o,i), dn = p >= need;
+  let label = esc(o.d);
+  if (o.it && o.it.length > 1) label += '<div class="why">Any of: ' + o.it.slice(0, 12).map(x => esc(item(x)[0])).join(', ') + (o.it.length > 12 ? '…' : '') + '</div>';
+  const tags = (o.fir ? '<span class="chip a">FIR</span>' : '') + (o.op ? '<span class="chip">optional</span>' : '') + (o.mp ? o.mp.map(m => '<span class="chip">' + esc(m) + '</span>').join('') : '');
+  const ctl = counted(o) && need > 50
+    ? '<div class="ctr"><input class="inp" type="number" min="0" max="' + need + '" style="width:130px" data-set="' + k + '" value="' + p + '" aria-label="Amount handed in"><span>/ ' + need.toLocaleString('en') + '</span></div>'
+    : counted(o)
+    ? '<div class="ctr"><button data-dec="' + k + '" aria-label="Less">−</button><span>' + p + '/' + need + '</span><button data-inc="' + k + '" data-max="' + need + '" aria-label="More">+</button></div>'
+    : '<input type="checkbox" class="ck" data-ck="' + k + '"' + (dn ? ' checked' : '') + ' aria-label="Objective done">';
+  return '<div class="obj' + (dn ? ' done' : '') + '">' + (counted(o) ? '' : ctl) + '<div class="tx">' + label + '<div>' + tags + '</div></div>' + (counted(o) ? ctl : '') + '</div>';
+}
+function taskHtml(t, score){
+  const st = status(t), open = ui.open[t.i];
+  const lab = {dn:'Completed', av:'Available', lk:'Locked', lv:'Level ' + t.l, nf:t.f + ' only'}[st];
+  const objs = t.o.filter(o => !o.op), doneObjs = objs.filter((o) => objProg(t, o, t.o.indexOf(o)) >= objNeed(o)).length;
+  let h = '<div class="task ' + st + (kappaSet.has(t.i) && st !== 'dn' ? ' kp' : '') + '"><div class="th" data-tog="' + esc(t.i) + '">'
+    + (score ? '<div class="score" title="Priority score">' + score.v + '</div>' : '')
+    + face(t.t) + '<div class="nm"><h3>' + esc(t.n) + wiki(t) + '</h3><div class="why"><b>' + lvlTxt(t) + '</b> · ' + mapsOf(t) + ' · ' + lab + ' · ' + doneObjs + '/' + objs.length + ' objectives</div>'
+    + (score && score.reasons.length ? '<div>' + score.reasons.slice(0, 5).map(([c, x]) => '<span class="chip ' + c + '">' + esc(x) + '</span>').join('') + '</div>' : '')
+    + '</div>'
+    + (st === 'dn' ? '<button class="btn g" data-undo="' + esc(t.i) + '" title="Click to undo">✓ Done</button>' : '<button class="btn ' + (st === 'av' ? 'p' : '') + '" data-done="' + esc(t.i) + '">Done</button>')
+    + '</div>';
+  if (open) {
+    h += '<div class="tb">' + t.o.map((o, i) => objHtml(t, o, i)).join('');
+    const req = t.r.map(r => by[reqId(r)]).filter(Boolean);
+    if (req.length) h += '<p class="why">Requires: ' + req.map(r => '<span class="chip ' + (isDone(r.i) ? 'ok' : '') + '">' + esc(r.n) + '</span>').join('') + '</p>';
+    if (t.wq != null && llqNeed(t)) h += '<p class="why">Opens after ' + llqNeed(t) + ' ' + esc(t.t) + ' LL' + t.wl + ' quests are done (you have ' + (trDone[t.t + '|' + t.wl] || 0) + ').</p>'; else if (t.gv) h += '<p class="why">Opens after about ' + Math.max(...t.gv.map(g => g[1])) + ' ' + esc(t.t) + ' quests are done (you have ' + (trDone[t.t] || 0) + ').</p>';
+    if (t.tq) h += '<p class="why">' + (t.tqEst ? 'Probably needs loyalty level (estimated from the quest tier): ' : 'Requires loyalty level: ') + '' + t.tq.map(([tr, l]) => esc(tr) + ' LL' + l).join(', ') + '</p>';
+    const un = unlockInfo(t);
+    if (un.length) h += '<p class="why">Unlocks at trader: ' + un.map(u => '<span class="chip">' + esc(u.nm) + ' · ' + esc(u.tr) + ' LL' + u.ll + '</span>').join('') + '</p>';
+    if (t.rp) h += '<p class="why">Reputation: ' + t.rp.map(([tr, s]) => esc(tr) + ' ' + (s > 0 ? '+' : '') + s).join(', ') + ' · ' + (t.x || 0).toLocaleString('en') + ' XP</p>';
+    if (t.w) h += '<p class="why"><a href="https://escapefromtarkov.fandom.com/wiki/' + esc(encodeURI(t.w)) + '" target="_blank" rel="noopener">Open wiki</a></p>';
+    h += '</div>';
+  }
+  return h + '</div>';
+}
+
+function kappaStats(){
+  const ks = [...kappaSet].map(id => by[id]), kd = ks.filter(t => isDone(t.i)).length;
+  const col = T.find(t => t.i === '5c51aac186f77432ea65c552'), lvlNeed = col ? col.l : 42;
+  const trOk = MAIN_TR.filter(tr => (S.tl[tr] || 1) >= 4).length;
+  const parts = kd + trOk + (S.lvl >= lvlNeed ? 1 : 0) + (S.fence >= 3 ? 1 : 0), total = ks.length + MAIN_TR.length + 2;
+  return {ks, kd, trOk, lvlNeed, pct: Math.round(parts / total * 100), col};
+}
+
+function vPrioridad(){
+  const k = kappaStats();
+  const av = T.filter(t => status(t) === 'av' || recent.has(t.i)).map(priority).sort((a, b) => b.v - a.v);
+  const maps = {}; for (const s of av.slice(0, 15)) if (s.t.m) maps[s.t.m] = (maps[s.t.m] || 0) + s.v;
+  const bestMap = Object.entries(maps).sort((a, b) => b[1] - a[1])[0];
+  const soon = T.filter(t => status(t) === 'lv' && t.l <= S.lvl + 4).map(priority).sort((a, b) => b.v - a.v).slice(0, 5);
+  return '<div class="hero"><div class="panel"><div class="cond mut">Kappa progress</div><div class="big">' + k.pct + '%</div><div class="meter"><i style="width:' + k.pct + '%"></i></div>'
+    + '<div class="why">' + k.kd + '/' + k.ks.length + ' key quests · ' + k.trOk + '/7 traders at LL4 · level ' + S.lvl + '/' + k.lvlNeed + ' · Fence ' + S.fence + '/3</div>'
+    + '<p class="why"><a href="#kappa">See what is missing</a></p></div>'
+    + '<div class="panel"><div class="cond mut">What are you after?</div><div class="goals">' + GOALS.map(([g, l]) => '<button class="tog" data-goal="' + g + '" aria-pressed="' + !!S.goals[g] + '">' + l + '</button>').join('') + '</div>'
+    + '<div class="why">' + av.length + ' quests available at level ' + S.lvl + '.' + (bestMap ? ' Best map right now: <b>' + esc(bestMap[0]) + '</b>.' : '') + '</div></div></div>'
+    + '<h2 class="sec">Do these first</h2>' + (av.length ? av.slice(0, 25).map(s => taskHtml(s.t, s)).join('') : '<p class="mut">No quests available. Raise your level or mark the ones you have done under Quests.</p>')
+    + (soon.length ? '<h2 class="sec">Unlocking soon by level</h2>' + soon.map(s => taskHtml(s.t, s)).join('') : '');
+}
+
+function vMisiones(){
+  const trs = [...new Set(T.map(t => t.t))], maps = [...new Set(T.map(t => t.m).filter(Boolean))].sort();
+  const q = ui.q.toLowerCase();
+  const list = T.filter(t => {
+    const st = status(t);
+    if (ui.st === 'av' && st !== 'av' && !recent.has(t.i)) return false;
+    if (ui.st === 'lk' && !['lk','lv'].includes(st)) return false;
+    if (ui.st === 'dn' && st !== 'dn') return false;
+    if (ui.st !== 'all' && st === 'nf') return false;
+    if (ui.tr && t.t !== ui.tr) return false;
+    if (ui.map && t.m !== ui.map) return false;
+    if (ui.kap && !kappaSet.has(t.i)) return false;
+    if (q && !(t.n.toLowerCase().includes(q) || t.o.some(o => o.d.toLowerCase().includes(q)))) return false;
+    return true;
+  }).sort((a, b) => a.l - b.l || a.t.localeCompare(b.t));
+  const opt = (v, cur, l) => '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(l) + '</option>';
+  return '<div class="filters"><input class="inp" id="fq" placeholder="Search quest or objective" value="' + esc(ui.q) + '">'
+    + '<select class="inp" id="fst">' + [['av','Available'],['lk','Locked'],['dn','Completed'],['all','All']].map(([v, l]) => opt(v, ui.st, l)).join('') + '</select>'
+    + '<select class="inp" id="ftr">' + opt('', ui.tr, 'All traders') + trs.map(x => opt(x, ui.tr, x)).join('') + '</select>'
+    + '<select class="inp" id="fmap">' + opt('', ui.map, 'All maps') + maps.map(x => opt(x, ui.map, x)).join('') + '</select>'
+    + '<button class="tog" id="fk" aria-pressed="' + !!ui.kap + '">Kappa only</button></div>'
+    + '<p class="why">' + list.length + ' quests · ' + Object.keys(S.done).length + '/' + T.length + ' completed in total. Marking one as done ' + (S.cascade ? 'also marks the earlier quests in its chain.' : 'marks only that one.') + '</p>'
+    + list.slice(0, 150).map(t => taskHtml(t)).join('') + (list.length > 150 ? '<p class="mut">Showing 150. Filter to see the rest.</p>' : '');
+}
+
+function vObjetos(){
+  const agg = new Map(), anyL = [];
+  for (const t of T) {
+    const st = status(t); if (st === 'nf') continue;
+    if (ui.iscope === 'av' && st !== 'av' && st !== 'dn') continue;
+    const seen = new Set();
+    t.o.forEach((o, i) => {
+      if (o.any || (o.it && o.it.length > 1)) { if (st === 'dn') return; const p = objProg(t, o, i); if (p < objNeed(o)) anyL.push({t, o, i, p}); return; }
+      if (!o.it) return;
+      const key = objKey(t, o, i); if (seen.has(key)) return; seen.add(key);
+      const sameMax = Math.max(...t.o.filter((x, j) => x.it && objKey(t, x, j) === key).map(objNeed));
+      const id = o.it[0] + (o.fir ? 'f' : '');
+      const e = agg.get(id) || {id: o.it[0], fir: o.fir, need: 0, have: 0, tasks: []};
+      const dn = st === 'dn'; e.need += sameMax; e.have += dn ? sameMax : Math.min(S.obj[key] || 0, sameMax); e.tasks.push({t, key, max: sameMax, dn}); agg.set(id, e);
+    });
+  }
+  const q = ui.iq.toLowerCase();
+  // fixed order (FIR first, then by name) so rows don't jump while you count; complete ones drop to the bottom
+  const rows = [...agg.values()].filter(e => (!q || item(e.id)[1].toLowerCase().includes(q) || item(e.id)[0].toLowerCase().includes(q))).sort((a, b) => ((a.have >= a.need) - (b.have >= b.need)) || (b.fir - a.fir) || item(a.id)[1].localeCompare(item(b.id)[1]));
+  const pend = e => { const p = e.tasks.filter(x => !x.dn); return p.length ? p : e.tasks; };
+  const row = e => '<div class="irow' + (e.have >= e.need ? ' got' : '') + '">' + ico(e.id) + '<div class="tx"><b>' + esc(item(e.id)[1]) + '</b> ' + (e.fir ? '<span class="chip a">FIR</span>' : '') + '<div class="why">' + e.tasks.map(x => esc(x.t.n) + (x.dn ? ' ✓ (' + x.max + '/' + x.max + ')' : ' (' + Math.min(S.obj[x.key] || 0, x.max) + '/' + x.max + ')')).join(' · ') + '</div></div>'
+    + (e.tasks.every(x => x.dn) ? '<div class="ctr"><span>✓ ' + e.have + '/' + e.need + '</span></div></div>' : '<div class="ctr"><button data-dec="' + esc(pend(e).find(x => (S.obj[x.key] || 0) > 0)?.key || pend(e)[0].key) + '" aria-label="Less">−</button><span>' + (e.have >= e.need ? '✓ ' : '') + e.have + '/' + e.need + '</span><button data-inc="' + esc((pend(e).find(x => (S.obj[x.key] || 0) < x.max) || pend(e)[0]).key) + '" data-max="' + (pend(e).find(x => (S.obj[x.key] || 0) < x.max) || pend(e)[0]).max + '" aria-label="More">+</button></div></div>');
+  return '<div class="filters"><input class="inp" id="iq" placeholder="Search item" value="' + esc(ui.iq) + '"><select class="inp" id="isc"><option value="av"' + (ui.iscope === 'av' ? ' selected' : '') + '>Available quests</option><option value="all"' + (ui.iscope === 'all' ? ' selected' : '') + '>All pending quests</option></select><button class="btn" id="objreset" title="Set every item and objective counter back to 0 (completed quests stay counted as handed in)">Reset counters</button></div>'
+    + '<p class="why">What you still need to find and hand in. FIR = found in raid. Each + counts toward that quest objective.</p>'
+    + '<div class="lst">' + (rows.some(e => e.have < e.need) ? rows.filter(e => e.have < e.need).map(row).join('') : '<div class="irow mut">Nothing pending with this filter.</div>') + '</div>'
+    + (rows.some(e => e.have >= e.need) ? '<h2 class="sec">Handed in (' + rows.filter(e => e.have >= e.need).length + ')</h2><div class="lst">' + rows.filter(e => e.have >= e.need).map(row).join('') + '</div>' : '')
+    + (anyL.length ? '<h2 class="sec">“Any item” objectives</h2><div class="lst">' + anyL.map(x => '<div class="irow"><div class="tx">' + esc(x.o.d) + ' ' + (x.o.fir ? '<span class="chip a">FIR</span>' : '') + '<div class="why">' + esc(x.t.n) + '</div></div><div class="ctr"><button data-dec="' + esc(objKey(x.t, x.o, x.i)) + '">−</button><span>' + x.p + '/' + objNeed(x.o) + '</span><button data-inc="' + esc(objKey(x.t, x.o, x.i)) + '" data-max="' + objNeed(x.o) + '">+</button></div></div>').join('') + '</div>' : '');
+}
+
+function vKappa(){
+  const k = kappaStats();
+  const lvSel = tr => '<label class="panel" style="display:grid;gap:4px"><span class="cond" style="font-size:18px">' + tr + '</span><select class="inp" data-tl="' + tr + '">' + [1,2,3,4].map(l => '<option' + ((S.tl[tr] || 1) === l ? ' selected' : '') + '>' + l + '</option>').join('') + '</select><span class="why">' + ((S.tl[tr] || 1) >= 4 ? 'Done' : 'Needs LL4') + '</span></label>';
+  const chain = k.ks.sort((a, b) => a.l - b.l);
+  return '<div class="panel" style="margin-bottom:18px"><div class="big">' + k.pct + '%</div><div class="meter"><i style="width:' + k.pct + '%"></i></div>'
+    + '<p class="why">Per current tarkov.dev data, “Collector” (Fence) requires these ' + k.ks.length + ' chain quests, level ' + k.lvlNeed + ' and loyalty level 4 with the seven main traders. Since 1.1 it also requires Fence reputation 3.</p>'
+    + '<div class="ctl"><label>Fence reputation<input type="number" step="0.01" id="fence" value="' + S.fence + '" style="width:110px"></label><span class="chip ' + (S.lvl >= k.lvlNeed ? 'ok' : '') + '">Level ' + S.lvl + '/' + k.lvlNeed + '</span></div></div>'
+    + '<h2 class="sec">Trader loyalty</h2><div class="grid2">' + MAIN_TR.map(lvSel).join('') + '</div>'
+    + '<h2 class="sec">Kappa chain quests</h2>' + chain.map(t => taskHtml(t, status(t) === 'av' ? priority(t) : null)).join('');
+}
+
+function vAjustes(){
+  return '<div class="panel" style="margin-bottom:16px"><h2 class="sec" style="margin-top:0">Your character</h2><div class="ctl"><label>PMC level<input type="number" id="lvl" min="1" max="79" value="' + S.lvl + '"></label><label>Faction<select id="fac"><option' + (S.fac === 'USEC' ? ' selected' : '') + '>USEC</option><option' + (S.fac === 'BEAR' ? ' selected' : '') + '>BEAR</option></select></label></div><p class="why">Used by Smart mode, Priority and faction-only quests.</p></div><div class="panel"><h2 class="sec" style="margin-top:0">Saving</h2><p class="why">' + (db ? 'Your progress is saved to your account (synced across devices) and in this browser.' : 'Your progress is saved in this browser. Use the code below as a backup.') + '</p>'
+    + '<label class="why"><input type="checkbox" class="ck" id="casc"' + (S.cascade ? ' checked' : '') + '> When marking a quest as done, also mark all earlier quests in its chain</label>'
+    + '<h3 style="margin:18px 0 6px">Backup</h3><textarea id="exp" readonly>' + esc(JSON.stringify({done: Object.keys(S.done), obj: S.obj, tl: S.tl, lvl: S.lvl, fac: S.fac, fence: S.fence})) + '</textarea>'
+    + '<div class="ctl" style="margin:8px 0 18px"><button class="btn" id="copy">Copy</button><span class="why" id="copied"></span></div>'
+    + '<h3 style="margin:0 0 6px">Import</h3><textarea id="imp" placeholder="Paste a backup code here"></textarea><div class="ctl" style="margin-top:8px"><button class="btn p" id="doimp">Import</button><button class="btn" id="reset">Clear all progress</button><span class="why" id="impmsg"></span></div>'
+    + '<p class="why" style="margin-top:18px">Data: tarkov.dev, downloaded ' + esc(D.v) + ' (' + T.length + ' quests). Ask Claude to refresh it.</p></div>';
+}
+
+
+
+let trDone = {}, INTRO = new Set();
+const bump = (cnt, t) => { cnt[t.t] = (cnt[t.t] || 0) + 1; if (t.wl) cnt[t.t + '|' + t.wl] = (cnt[t.t + '|' + t.wl] || 0) + 1; };
+function countTr(){ trDone = {}; for (const id in S.done) { const t = by[id]; if (t) bump(trDone, t); } }
+// wiki: 'LL quests' = how many of this trader's quests at the same loyalty level must be done first
+const llqNeed = t => t.wq == null ? 0 : typeof t.wq === 'object' ? (t.wq[S.fac] || 0) : t.wq;
+const gvOk = (t, cnt) => t.wq != null ? (cnt[t.t + '|' + t.wl] || 0) >= llqNeed(t) : (!t.gv || t.gv.every(([v, n]) => (cnt[D.vars[v]] || 0) >= n));
+const LVL = xp => { let l = 1; while (l < D.xp.length && xp >= D.xp[l]) l++; return l; };
+function llFor(tr, lvl, rep){ const lv = (D.traders.find(x => x.n === tr) || {lv: []}).lv; let ll = 1; for (const [L, pl, r] of lv) if (lvl >= pl && rep >= r - 1e-9) ll = Math.max(ll, L); return Math.max(ll, S.tl[tr] || 1); }
+
+function llBase(tr, lvl, rep){ const lv = (D.traders.find(x => x.n === tr) || {lv: []}).lv; let ll = 1; for (const [L, pl, r] of lv) if (lvl >= pl && rep >= r - 1e-9) ll = Math.max(ll, L); return ll; }
+
+
+function route(goal, cur){
+  const why = new Map(), needed = new Set();
+  const addNeed = id => { if (!by[id] || !facOk(by[id])) return; needed.add(id); for (const a of ancestors(id)) if (facOk(by[a])) needed.add(a); };
+  if (goal === 'kappa') for (const id of kappaSet) addNeed(id); else addNeed(goal.slice(2));
+  for (const id of needed) why.set(id, goal === 'kappa' && kappaSet.has(id) ? 'kappa' : id === goal.slice(2) ? 'goal' : 'pre');
+  // Fixed route planned from a fresh level-1 character, so ticking quests never moves them around
+  // Fixed mode plans from a fresh level-1 character; Smart mode plans from your real progress
+  const done = cur ? new Set(Object.keys(S.done).filter(id => by[id])) : new Set(), cnt = cur ? {...trDone} : {}, rep = {};
+  if (cur) for (const id of done) for (const [n, v] of (by[id].rp || [])) rep[n] = (rep[n] || 0) + v;
+  let lvl = cur ? S.lvl : 1, xp = cur ? (D.xp[lvl - 1] || 0) : 0;
+  const LL = {}, setLL = () => { for (const tr of MAIN_TR) LL[tr] = llBase(tr, lvl, rep[tr] || 0); }; setLL();
+  const trRow = (tr, l) => ((D.traders.find(x => x.n === tr) || {lv: []}).lv.find(r => r[0] === l) || [l, 0, 0]);
+  const ok = t => t.r.every(r => done.has(reqId(r)) || !by[reqId(r)]) && t.l <= lvl && gvOk(t, cnt) && (t.tq || []).every(([tr, l]) => (LL[tr] || 1) >= l);
+  const skip = t => (S.skip || []).includes(t.t);
+  const steps = [], deferred = {}, paired = new Map(), skipWait = {};
+  for (let guard = 0; guard < 150; guard++) {
+    const left = [...needed].filter(id => !done.has(id));
+    const needCnt = new Set(), needRep = new Set(), needLL = new Set();
+    for (const id of left) { const t = by[id];
+      if (t.wq != null) { if (!gvOk(t, cnt)) { needCnt.add(t.t); needLL.add(t.t + '|' + t.wl); } }
+      else for (const [v, n] of (t.gv || [])) if ((cnt[D.vars[v]] || 0) < n) needCnt.add(D.vars[v]);
+      for (const [tr, l] of (t.tq || [])) if ((LL[tr] || 1) < l && (rep[tr] || 0) < trRow(tr, l)[2]) needRep.add(tr); }
+    if (goal === 'kappa') for (const tr of MAIN_TR) if ((rep[tr] || 0) < trRow(tr, 4)[2]) needRep.add(tr);
+    if (!left.length && !needRep.size) break;
+    const av = T.filter(t => !done.has(t.i) && facOk(t) && ok(t) && !(S.skipQ && S.skipQ[t.i]) && !(S.laterQ && S.laterQ[t.i])), avIds = new Set(av.map(t => t.i));
+    const must = av.filter(t => needed.has(t.i));
+    const fill = av.filter(t => !needed.has(t.i)).map(t => { let sc = 0, w = '';
+      for (const [n, v] of (t.rp || [])) if (needRep.has(n) && v > 0) { sc += v * 3; w = 'rep:' + n; }
+      if (t.wl && needLL.has(t.t + '|' + t.wl)) { sc += 20; w = 'unlock:' + t.t; } else if (needCnt.has(t.t)) { sc += 1; w = w || 'unlock:' + t.t; }
+      if (skip(t) && !(w === 'rep:' + t.t || w === 'unlock:' + t.t && needLL.has(t.t + '|' + t.wl))) sc = 0;
+      return {t, sc, w}; }).filter(x => x.sc > 0).sort((a, b) => b.sc - a.sc || a.t.l - b.t.l).slice(0, 8);
+    const pick = [...must.map(t => t.i), ...fill.map(x => { why.set(x.t.i, x.w); return x.t.i; })];
+    // same-raid extras: easy quests available now on a map you're already going to this step
+    const raidMaps = new Map(); for (const id of pick) for (const m of (by[id].ms || [])) if (by[id].ms.length <= 4) raidMaps.set(m, (raidMaps.get(m) || 0) + 1);
+    if (pick.length) {
+      const extra = av.filter(t => !pick.includes(t.i) && !skip(t) && t.ms && !t.keys && (t.x || 0) <= 10000 && (t.wl || 1) <= 2 && t.ms.some(m => raidMaps.has(m)))
+        .map(t => ({t, m: t.ms.filter(m => raidMaps.has(m)).sort((a, b) => raidMaps.get(b) - raidMaps.get(a))[0]}))
+        .sort((a, b) => raidMaps.get(b.m) - raidMaps.get(a.m) || (a.t.x || 0) - (b.t.x || 0)).slice(0, 5);
+      for (const e of extra) { why.set(e.t.i, 'map:' + e.m); pick.push(e.t.i); }
+    }
+    // Look one step ahead: a quest that is alone on its map waits one step if finishing this step
+    // brings other route quests to that same map, so they share a raid. Never delay what unlocks the route.
+    const relevant = t => needed.has(t.i) || (t.rp || []).some(([n, v]) => needRep.has(n) && v > 0) || (t.wl && needLL.has(t.t + '|' + t.wl));
+    if (pick.length > 1) {
+      const done2 = new Set(done), cnt2 = {...cnt}, rep2 = {...rep}; let xp2 = xp;
+      for (const id of pick) { const t = by[id]; done2.add(id); bump(cnt2, t); xp2 += t.x || 0; for (const [n, v] of (t.rp || [])) rep2[n] = (rep2[n] || 0) + v; }
+      const lvl2 = Math.max(lvl, LVL(xp2)), LL2 = {}; for (const tr of MAIN_TR) LL2[tr] = llBase(tr, lvl2, rep2[tr] || 0);
+      const ok2 = t => t.r.every(r => done2.has(reqId(r)) || !by[reqId(r)]) && t.l <= lvl2 && gvOk(t, cnt2) && (t.tq || []).every(([tr, l]) => (LL2[tr] || 1) >= l);
+      const nextMaps = new Map();
+      for (const t of T) if (!done2.has(t.i) && facOk(t) && !ok(t) && ok2(t) && relevant(t) && !(skip(t) && !needed.has(t.i))) for (const m of (t.ms || [])) nextMaps.set(m, (nextMaps.get(m) || 0) + 1);
+      const mapCount = new Map(); for (const id of pick) for (const m of (by[id].ms || [])) mapCount.set(m, (mapCount.get(m) || 0) + 1);
+      for (const id of [...pick]) { const t = by[id];
+        if (INTRO.has(id) || !t.ms || t.ms.length > 4 || (deferred[id] || 0) >= 2) continue;
+        if (t.ms.some(m => (mapCount.get(m) || 0) > 1)) continue;
+        const m = t.ms.find(m => nextMaps.get(m)); if (!m) continue;
+        if ((kids[id] || []).some(c => by[c] && relevant(by[c]))) continue;
+        if (t.wl && needLL.has(t.t + '|' + t.wl)) continue;
+        pick.splice(pick.indexOf(id), 1); deferred[id] = (deferred[id] || 0) + 1; paired.set(id, m);
+        for (const mm of t.ms) mapCount.set(mm, (mapCount.get(mm) || 1) - 1);
+      }
+    }
+    // Skipped quests come back later: at least 2 steps after they open, on a step that goes to their map
+    // (or after 5 steps anyway), or straight away if nothing else is left to do
+    for (const t of T) {
+      if (!(S.laterQ && S.laterQ[t.i]) || done.has(t.i) || !facOk(t) || !ok(t) || pick.includes(t.i)) continue;
+      if (skipWait[t.i] == null) { skipWait[t.i] = steps.length; if (pick.length) continue; }
+      const wait = steps.length - skipWait[t.i], onMap = !t.ms || pick.some(id => (by[id].ms || []).some(m => t.ms.includes(m)));
+      if (!pick.length || (wait >= 2 && onMap) || wait >= 5) { pick.push(t.i); why.set(t.i, 'resched'); }
+    }
+    if (!pick.length) {
+      let nl = 999;
+      for (const t of T) { if (done.has(t.i) || !facOk(t)) continue; let n = t.l; for (const [tr, l] of (t.tq || [])) if ((LL[tr] || 1) < l) n = Math.max(n, trRow(tr, l)[1]); if (n > lvl) nl = Math.min(nl, n); }
+      if (nl > 79) break;
+      lvl = nl; xp = Math.max(xp, D.xp[lvl - 1] || xp); setLL(); steps.push({grind: lvl}); continue;
+    }
+    const before = {...LL}, lv0 = lvl;
+    for (const id of pick) { const t = by[id]; done.add(id); bump(cnt, t); xp += (t.x || 0); for (const [n, v] of (t.rp || [])) rep[n] = (rep[n] || 0) + v; }
+    lvl = Math.max(lvl, LVL(xp)); setLL();
+    pick.sort((a, b) => (INTRO.has(b) - INTRO.has(a)) || (needed.has(b) - needed.has(a)) || by[a].t.localeCompare(by[b].t));
+    const opened = T.filter(t => !done.has(t.i) && facOk(t) && ok(t) && !avIds.has(t.i) && relevant(t) && !(skip(t) && !needed.has(t.i))).map(t => t.i);
+    steps.push({ids: pick, opened, lvlFrom: lv0, lvlTo: lvl, ups: MAIN_TR.filter(tr => LL[tr] > before[tr]).map(tr => tr + ' LL' + LL[tr])});
+  }
+  const stuck = [...needed].filter(id => !done.has(id));
+  const note = goal === 'kappa' ? 'Collector chain plus enough trader quests for LL4 with every main trader. Fence rep 3 comes from Scav runs, not quests.' : '';
+  return {steps, stuck, why, needed, note, paired};
+}
+let routeCache = null;
+function routeC(goal){ const smart = S.mode === 'smart'; const key = (smart ? 'S|' + S.lvl + '|' + Object.keys(S.done).length + '|' + Object.keys(S.done).slice(-3).join(',') + '|' : 'F|') + goal + '|' + S.fac + '|' + (S.skip || []).join(',') + '|' + Object.keys(S.skipQ || {}).join(',') + '|' + Object.keys(S.laterQ || {}).join(','); if (!routeCache || routeCache.key !== key) routeCache = {key, val: route(goal, smart)}; return routeCache.val; }
+// Raid checklist: everything to do on one map for this step, so nothing is forgotten mid-raid
+const HANDIN = new Set(['giveItem','giveQuestItem','traderLevel','traderStanding','taskStatus','skill','sellItem','buildWeapon','dialogue','findItem']);
+const keyChip = t => t.keys ? '<span class="chip a" title="' + (t.kl ? 'On the flea from level ' + t.kl + ', or find it in raid' : 'Not on the flea: find it in raid') + '">🔑 ' + t.keys.map(g => g.map(esc).join(' or ')).join(' + ') + '</span>' : '';
+function raidBrief(label, ids, stepIds){
+  const map = label.startsWith('Raid on ') ? label.slice(8) : null;
+  if (!map && label !== 'Any raid') return '';
+  const mine = new Set(ids), bring = new Map(), keys = new Set(), byQ = new Map();
+  for (const id of stepIds) { const t = by[id];
+    t.o.forEach((o, i) => {
+      if (HANDIN.has(o.y) || o.op) return;
+      // single-map objectives go to that map's raid; multi-map or unmapped ones go where the quest is grouped
+      if (o.mp && o.mp.length === 1) { if (o.mp[0] !== map) return; }
+      else { if (!mine.has(id)) return; if (map && o.mp && !o.mp.includes(map)) return; }
+      const pend = !isDone(id) && objProg(t, o, i) < objNeed(o);
+      if (pend && o.y === 'plantItem' && o.it) bring.set(o.it[0], (bring.get(o.it[0]) || 0) + (o.c || 1));
+      if (pend && o.y === 'mark') bring.set('MS2000 Marker', (bring.get('MS2000 Marker') || 0) + 1);
+      if (!byQ.has(id)) byQ.set(id, []); byQ.get(id).push(i);
+    });
+    if (byQ.has(id) && t.keys && !isDone(id)) t.keys.forEach(g => keys.add(g.join(' or ')));
+  }
+  if (!byQ.size) return '';
+  const nObj = [...byQ.values()].reduce((a, x) => a + x.length, 0);
+  return '<details class="brief" open><summary>Raid checklist' + (map ? ' — ' + esc(map) : '') + ' <span class="mut">(' + nObj + ' objectives)</span></summary>'
+    + (bring.size || keys.size ? '<p class="why"><b>Bring into the raid:</b> ' + [...[...keys].map(k => '🔑 ' + esc(k)), ...[...bring].map(([x, c]) => esc(D.items[x] ? item(x)[1] : x) + ' ×' + c)].join(', ') + '</p>' : '')
+    + [...byQ].map(([id, is]) => { const t = by[id], qd = isDone(id);
+      return '<div class="bq">' + face(t.t, 20) + '<span class="mut">' + esc(t.n) + '</span></div>' + is.map(i => { const h = objHtml(t, t.o[i], i); return qd ? h.replace('<div class="obj', '<div class="obj done') : h; }).join(''); }).join('') + '</details>';
+}
+// Split a step into raids: each quest goes to the map where most of the step's quests can be done together
+function raidGroups(ids){
+  const freq = {}; for (const id of ids) for (const m of (by[id].ms || [])) freq[m] = (freq[m] || 0) + 1;
+  const g = new Map();
+  for (const id of ids) { const t = by[id];
+    const key = t.ms ? 'Raid on ' + [...t.ms].sort((a, b) => freq[b] - freq[a])[0] : t.hand ? 'Hand-in at the trader' : 'Any raid';
+    if (!g.has(key)) g.set(key, []); g.get(key).push(id); }
+  for (const id of ids) by[id].o.forEach(o => { if (o.mp && o.mp.length === 1 && !HANDIN.has(o.y) && !o.op) { const k = 'Raid on ' + o.mp[0]; if (!g.has(k)) g.set(k, []); } });
+  const order = k => k === 'Hand-in at the trader' ? 1e6 : k === 'Any raid' ? 1e5 : -g.get(k).length;
+  return [...g.entries()].sort((a, b) => order(a[0]) - order(b[0])).map(([label, ids]) => ({label, ids}));
+}
+function whyChip(w){
+  if (w === 'kappa') return '<span class="chip k">Kappa</span>';
+  if (w === 'goal') return '<span class="chip a">Goal</span>';
+  if (w.startsWith('rep:')) return '<span class="chip' + ((S.skip || []).includes(w.slice(4)) ? ' k' : '') + '">' + ((S.skip || []).includes(w.slice(4)) ? 'Required: ' : 'Rep for ') + esc(w.slice(4)) + ' LL4</span>';
+  if (w === 'resched') return '<span class="chip" title="You chose Later: moved to a later step that goes to its map">↻ Moved later</span>';
+  if (w.startsWith('map:')) return '<span class="chip">Same raid on ' + esc(w.slice(4)) + '</span>';
+  if (w.startsWith('unlock:')) return '<span class="chip">Opens more ' + esc(w.slice(7)) + ' tasks</span>';
+  return '<span class="chip">Needed for later</span>';
+}
+function goalSelect(){
+  const un = []; for (const t of T) for (const u of unlockInfo(t)) if (['ammo','armor','gun'].includes(u.cat)) un.push({u, t});
+  const o = (v, l) => '<option value="' + esc(v) + '"' + (S.goal === v ? ' selected' : '') + '>' + esc(l) + '</option>';
+  const grp = (cat, label, sortFn) => '<optgroup label="' + label + '">' + un.filter(x => x.u.cat === cat).sort(sortFn).map(x => o('q:' + x.t.i, x.u.nm + (x.u.st ? (cat === 'ammo' ? ' · pen ' : ' · class ') + x.u.st : '') + ' — ' + x.t.n)).join('') + '</optgroup>';
+  return '<select class="inp" id="goal" style="width:100%">' + o('kappa', 'Kappa container') + grp('ammo', 'Unlock ammo', (a, b) => (b.u.st || 0) - (a.u.st || 0)) + grp('armor', 'Unlock armor', (a, b) => (b.u.st || 0) - (a.u.st || 0)) + grp('gun', 'Unlock weapon', (a, b) => a.u.nm.localeCompare(b.u.nm))
+    + '<optgroup label="Complete a quest">' + [...T].filter(facOk).sort((a, b) => a.n.localeCompare(b.n)).map(t => o('q:' + t.i, t.n + ' (' + t.t + ')')).join('') + '</optgroup></select>';
+}
+
+
+function vRoadmap(){
+  if (S.goal !== 'kappa' && !by[S.goal.slice(2)]) S.goal = 'kappa';
+  const {steps, stuck, why, needed, note, paired} = routeC(S.goal);
+  const all = steps.flatMap(x => x.ids || []);
+  const placed = new Set(all), skippedIds = Object.keys(S.skipQ || {}).filter(id => by[id] && !isDone(id)), stuckLeft = stuck.filter(id => !(S.skipQ && S.skipQ[id]));
+  const left = all.filter(i => !isDone(i)).length, done = [...needed].filter(isDone).length;
+  const pct = S.goal === 'kappa' ? kappaStats().pct : (needed.size ? Math.round(done / needed.size * 100) : 100);
+  const nowIds = new Set(all.filter(i => status(by[i]) === 'av'));
+  let n = 0, k = 0;
+  const node = id => { n++; const dn = isDone(id), sk = !dn && S.skipQ && S.skipQ[id], lt = !dn && !sk && S.laterQ && S.laterQ[id]; const t = by[id], w = why.get(id) || 'pre', un = unlockInfo(t).filter(u => ['ammo','armor','gun'].includes(u.cat)), now = nowIds.has(id);
+    return '<div class="node' + (dn ? ' dn' : sk ? ' skq' : now ? ' next' : '') + '" id="q-' + esc(id) + '"><span class="n">' + n + '</span>' + face(t.t, 44) + '<div class="nm"><h3>' + esc(t.n) + wiki(t) + '</h3><div class="why"><b>' + lvlTxt(t) + '</b> · ' + mapsOf(t) + (now ? ' · <b>open now</b>' : '') + '</div><div>' + whyChip(w) + (paired.has(id) ? '<span class="chip ok" title="Held back one step so it shares a raid with other quests on this map">⇄ Grouped on ' + esc(paired.get(id)) + '</span>' : '') + keyChip(t) + un.map(u => '<span class="chip a">' + esc(u.sh) + '</span>').join('') + '</div></div>'
+      + (dn ? '<button class="btn g" data-undo="' + esc(id) + '" title="Click to undo">✓ Done</button>' : sk ? '<button class="btn" data-unskipq="' + esc(id) + '" title="Bring it back into the route">Unskip</button>'
+        : lt ? '<button class="btn sk" data-unlater="' + esc(id) + '" title="Put it back where it was">Back</button><button class="btn ' + (now ? 'p' : '') + '" data-done="' + esc(id) + '">Done</button>'
+        : '<button class="btn sk" data-skipq="' + esc(id) + '" title="Skip for good: removed from the route">Skip</button><button class="btn sk" data-later="' + esc(id) + '" title="Do it later: moved to a later step that goes to its map">Later</button><button class="btn ' + (now ? 'p' : '') + '" data-done="' + esc(id) + '">Done</button>') + '</div>'; };
+  // "Loot ahead": items that quests in the next few steps will ask you to hand in
+  const MONEY = new Set(['5449016a4bdc2d6f028b456f','5696686a4bdc2da3298b456a','569668774bdc2da2298b4568']);
+  const qSteps = steps.filter(x => x.ids), shownLoot = new Set();
+  const lootFor = idx => {
+    const agg = new Map();
+    for (let j = idx + 1; j <= idx + 3 && j < qSteps.length; j++) for (const id of qSteps[j].ids) {
+      if (isDone(id)) continue; const t = by[id], seen = new Set();
+      for (const o of t.o) {
+        if (!['giveItem', 'plantItem'].includes(o.y) || o.op || !o.it || o.it.length > 3 || MONEY.has(o.it[0])) continue;
+        const key = o.it.join('+'); const e = agg.get(key) || {it: o.it, fir: 0, n: 0, q: [], tr: new Set()}; if (o.fir) e.fir = 1;
+        if (seen.has(key)) continue; seen.add(key); e.n += o.c || 1; e.q.push({t, j}); e.tr.add(t.t); agg.set(key, e);
+      }
+    }
+    const list = [...agg.entries()].filter(([k]) => !(shownLoot.has(k) && S.loot && S.loot[k])).sort((a, b) => (b[1].fir - a[1].fir) || b[1].n - a[1].n).slice(0, 14);
+    list.forEach(([k]) => shownLoot.add(k));
+    if (!list.length) return '';
+    return '<details class="loot" data-lk="' + idx + '"' + (ui.lootOpen && ui.lootOpen.has(idx) ? ' open' : '') + '><summary><b>Loot ahead</b> <span class="mut">(' + list.length + ' items) — not needed yet, but later quests will ask for these</span></summary><ul>'
+      + list.map(([k, e]) => { const got = S.loot && S.loot[k]; return '<li class="' + (got ? 'got' : '') + '"><span class="lt"><b>' + e.it.map(x => esc(item(x)[1])).join(' or ') + '</b> ×' + e.n + (e.fir ? ' <span class="chip a">FIR</span>' : '') + '<span class="why"> for ' + e.q.map(x => esc(x.t.n) + wiki(x.t) + ' (Step ' + (x.j + 1) + ')').join(', ') + '</span></span>' + [...e.tr].map(tr => face(tr, 24)).join('') + ico(e.it[0]) + '<input type="checkbox" class="ck" data-loot="' + esc(k) + '"' + (got ? ' checked' : '') + ' aria-label="I have it" title="I already have it"></li>'; }).join('') + '</ul></details>';
+  };
+  const body = steps.map(s => {
+    if (s.grind) return '<section class="stage"><h2><span class="dot" style="border-color:var(--mut)"></span>Raid until level ' + s.grind + '</h2><p class="why">Nothing on the route opens before level ' + s.grind + '. Run raids (or side quests you like) to get there.</p></section>';
+    k++; const maps = {}; for (const id of s.ids) for (const m of (by[id].ms || [])) maps[m] = (maps[m] || 0) + 1;
+    const full = s.ids.every(isDone);
+    return '<section class="stage' + (full ? ' full' : '') + '" id="stp' + k + '"><h2><span class="dot">' + (full ? '✓' : '') + '</span>Step ' + k + (s.lvlFrom > 1 ? ' · from level ' + s.lvlFrom : '') + '</h2>'
+      + '<p class="why">' + s.ids.length + ' quest' + (s.ids.length > 1 ? 's' : '') + ', any order.' + (Object.keys(maps).length ? ' Maps: ' + Object.entries(maps).sort((a, b) => b[1] - a[1]).map(([m, c]) => esc(m) + ' (' + c + ')').join(', ') + '.' : '')
+      + (s.ups.length || s.lvlTo > s.lvlFrom ? ' After this step: ' + [s.lvlTo > s.lvlFrom ? 'quest XP alone gets you to level ' + s.lvlTo : '', ...s.ups].filter(Boolean).map(x => '<span class="chip ok">' + esc(x) + '</span>').join('') : '') + '</p>'
+      + lootFor(k - 1) + raidGroups(s.ids).flatMap(g => g.ids).map(node).join('') + '</section>'; }).join('');
+  let k2 = 0;
+  const smart = S.mode === 'smart';
+  const modeBar = '<div class="modes"><button class="tog" data-mode="fixed" aria-pressed="' + !smart + '">Fixed route</button><button class="tog" data-mode="smart" aria-pressed="' + smart + '">Smart: adapts to your progress</button><span class="why">' + (smart ? 'Steps are re-planned from what you have done and your level (' + S.lvl + '). Done quests leave the list.' : 'The same route from level 1; ticked quests turn green.') + '</span></div>';
+  const nextRaid = () => {
+    if (!smart) return '';
+    const st = steps.filter(x => x.ids); if (!st.length) return '';
+    const open = st[0].ids.filter(id => !isDone(id) && status(by[id]) === 'av'), soon = st[1] ? st[1].ids : [];
+    if (!open.length) return '';
+    const sc = {}, cntM = {}, add = (id, w) => { const t = by[id]; if (!t.ms || t.ms.length > 4) return; for (const m of t.ms) { sc[m] = (sc[m] || 0) + w / t.ms.length; } };
+    open.forEach(id => { add(id, needed.has(id) ? 3 : 1); for (const m of (by[id].ms || [])) cntM[m] = (cntM[m] || 0) + 1; });
+    const soonM = {}; soon.forEach(id => { add(id, 0.4); for (const m of (by[id].ms || [])) soonM[m] = (soonM[m] || 0) + 1; });
+    const ranked = Object.keys(sc).filter(m => cntM[m]).sort((a, b) => sc[b] - sc[a]);
+    if (!ranked.length) return '';
+    const best = ranked[0];
+    const here = open.filter(id => (by[id].ms || []).includes(best)), anyR = open.filter(id => !by[id].ms && !by[id].hand), hand = open.filter(id => by[id].hand);
+    const wait = open.filter(id => { const t = by[id]; return t.ms && t.ms.length <= 4 && !t.ms.includes(best) && t.ms.every(m => (cntM[m] || 0) <= 1) && t.ms.some(m => soonM[m]); });
+    const li = id => '<span class="chip"><input type="checkbox" class="ck" data-qdone="' + esc(id) + '" title="Mark as done" aria-label="Mark ' + esc(by[id].n) + ' as done">' + face(by[id].t, 18) + ' ' + esc(by[id].n) + wiki(by[id]) + '</span>';
+    return '<div class="panel nr"><div class="cond mut">Next raid</div><div class="big" style="font-size:40px">' + esc(best) + '</div>'
+      + '<p class="why">' + here.length + ' open quest' + (here.length > 1 ? 's' : '') + ' there' + (soonM[best] ? ', and ' + soonM[best] + ' more opening soon' : '') + ':</p><div>' + here.map(li).join('') + '</div>'
+      + (anyR.length ? '<p class="why">Also doable in this raid (any map): </p><div>' + anyR.map(li).join('') + '</div>' : '')
+      + (hand.length ? '<p class="why">Hand in at the traders: </p><div>' + hand.map(li).join('') + '</div>' : '')
+      + (wait.length ? '<p class="why"><b>Leave for later:</b> ' + wait.map(id => esc(by[id].n) + wiki(by[id]) + ' (' + by[id].ms.filter(m => soonM[m]).map(m => soonM[m] + ' more coming on ' + esc(m)).join(', ') + ')').join('; ') + '</p>' : '')
+      + (ranked.length > 1 ? '<p class="why">Then: ' + ranked.slice(1, 4).map(m => esc(m) + ' (' + cntM[m] + ')').join(' · ') + '</p>' : '') + '</div>';
+  };
+  return modeBar + nextRaid() + '<div class="rm-top"><div class="panel"><div class="cond mut">Your goal</div>' + goalSelect()
+    + '<div class="big" style="margin-top:12px">' + pct + '%</div><div class="meter"><i style="width:' + pct + '%"></i></div><div class="why">' + all.length + ' quests on the route, ' + left + ' left. ' + esc(note) + '</div></div>'
+    + '<div class="panel"><div class="cond mut">How to read it</div><p class="why" style="font-size:15px">Start at Step 1 and go down. Inside a step, quests are split into raids by map, each with a checklist of everything to do there. Mark quests as Done and they turn green with a tick; click the tick again to undo. Levels shown count quest XP only; raids will put you higher.</p>'
+    + '<p class="why">Quests that need a key (🔑) are placed from the level the key can be bought on the flea; if you find the key earlier, do them earlier.</p>'
+    + '<div class="why" style="margin-top:8px"><b>Skip traders</b> (only their quests required for the goal stay): ' + MAIN_TR.map(tr => '<label style="display:inline-flex;align-items:center;gap:4px;margin-right:10px;white-space:nowrap"><input type="checkbox" class="ck" data-skip="' + tr + '"' + ((S.skip || []).includes(tr) ? ' checked' : '') + '>' + face(tr, 22) + '</label>').join('') + '</div></div></div>'
+    + (() => {
+      const stepOf = {}; let kk = 0; for (const st of steps) if (st.ids) { kk++; for (const id of st.ids) stepOf[id] = kk; }
+      const q = ui.rq.trim().toLowerCase();
+      const hits = q.length < 2 ? [] : T.filter(t => facOk(t) && t.n.toLowerCase().includes(q)).sort((a, b) => (stepOf[a.i] || 999) - (stepOf[b.i] || 999)).slice(0, 10);
+      return '<div class="panel" style="margin-bottom:14px"><input class="inp" id="rq" placeholder="Search a quest on the route…" value="' + esc(ui.rq) + '" style="width:100%" autocomplete="off">'
+        + (q.length >= 2 ? (hits.length ? hits.map(t => { const st = stepOf[t.i], sk = S.skipQ && S.skipQ[t.i];
+            return '<div class="hit">' + face(t.t, 28) + '<div class="nm"><b>' + esc(t.n) + '</b>' + wiki(t) + '<div class="why">' + mapsOf(t) + ' · ' + (isDone(t.i) ? '✓ done' : sk ? 'skipped' : st ? 'Step ' + st : 'not on this route') + '</div></div>'
+              + (st || sk ? '<button class="btn" data-goto="' + esc(t.i) + '">Show</button>' : '') + '</div>'; }).join('') : '<p class="why">No quest matches.</p>') : '')
+        + '</div>'; })()
+    + '<div class="strip">' + steps.filter(s => s.ids).map(s => { k2++; return '<button class="stg' + (k2 === 1 ? ' cur' : '') + '" data-jump="stp' + k2 + '"><b>Step ' + k2 + '</b><span class="why">' + s.ids.length + ' quests' + (s.lvlFrom > 1 ? ' · lvl ' + s.lvlFrom : '') + '</span></button>'; }).join('') + '</div>'
+    + (steps.length ? body : '<p class="mut">' + (!stuck.length ? 'Route complete. Pick another goal.' : '') + '</p>')
+    + (skippedIds.length ? '<section class="stage" id="skippedsec"><h2><span class="dot" style="border-color:var(--mut)"></span>Skipped (' + skippedIds.length + ')</h2><p class="why">Skipped for good: left out of the route. Quests that need these wait below.</p>' + skippedIds.map(node).join('') + '</section>' : '')
+    + (stuckLeft.length ? '<section class="stage"><h2><span class="dot"></span>Can’t place yet</h2><p class="why">' + (skippedIds.length ? 'Waiting on a skipped quest, or on' : 'These depend on') + ' things the planner can’t predict (story dialogue, events, Fence rep).</p>' + stuckLeft.map(node).join('') + '</section>' : '');
+}
+function vSkipped(){
+  const row = (id, kind) => { const t = by[id];
+    return '<div class="node' + (kind === 'skip' ? ' skq' : '') + '">' + face(t.t, 44) + '<div class="nm"><h3>' + esc(t.n) + wiki(t) + '</h3><div class="why"><b>' + lvlTxt(t) + '</b> · ' + mapsOf(t) + '</div><div>' + keyChip(t) + '</div></div>'
+      + (kind === 'skip' ? '<button class="btn" data-unskipq="' + esc(id) + '" title="Bring it back into the route">Unskip</button>' : '<button class="btn sk" data-unlater="' + esc(id) + '" title="Put it back where it was">Back</button>')
+      + '<button class="btn" data-done="' + esc(id) + '">Done</button></div>'; };
+  const sk = Object.keys(S.skipQ || {}).filter(id => by[id] && !isDone(id)), lt = Object.keys(S.laterQ || {}).filter(id => by[id] && !isDone(id));
+  return '<h2 class="sec" style="margin-top:0">Skipped for good (' + sk.length + ')</h2><p class="why">Left out of the route. Unskip puts a quest back in its normal place.</p>'
+    + (sk.length ? sk.map(id => row(id, 'skip')).join('') : '<p class="mut">None.</p>')
+    + '<h2 class="sec">Moved later (' + lt.length + ')</h2><p class="why">Still on the route, a few steps further on. Back returns it to where it was.</p>'
+    + (lt.length ? lt.map(id => row(id, 'later')).join('') : '<p class="mut">None.</p>');
+}
+const VIEWS = {skipped: vSkipped, roadmap: vRoadmap, priority: vPrioridad, quests: vMisiones, items: vObjetos, kappa: vKappa, settings: vAjustes};
+function render(){
+  if (!D) return;
+  countTr();
+  const v = VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : 'roadmap';
+  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.hash === '#' + v));
+  const y = scrollY, fid = document.activeElement?.id, sel = document.activeElement?.selectionStart;
+  $('#view').innerHTML = VIEWS[v]();
+  scrollTo(0, y);
+  if (fid && $('#' + fid)) { const el = $('#' + fid); el.focus(); try { el.setSelectionRange(sel, sel); } catch(e) {} }
+}
+function complete(id){
+  S.done[id] = 1; recent.add(id);
+  if (S.cascade) for (const a of ancestors(id)) S.done[a] = 1;
+  save(); render();
+}
+
+document.addEventListener('click', e => {
+  if (e.target.closest('a')) return;
+  const b = e.target.closest('button,[data-tog]'); if (!b) return;
+  const d = b.dataset;
+  if (d.done) { e.stopPropagation(); complete(d.done); return; }
+  if (d.skipq) { e.stopPropagation(); S.skipQ = S.skipQ || {}; S.skipQ[d.skipq] = 1; save(); render(); return; }
+  if (d.mode) { S.mode = d.mode; save(); render(); return; }
+  if (d.goto) { const el = document.getElementById('q-' + d.goto); if (el) { el.scrollIntoView({behavior: 'smooth', block: 'center'}); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 2200); } return; }
+  if (d.later) { e.stopPropagation(); S.laterQ = S.laterQ || {}; S.laterQ[d.later] = 1; save(); render(); return; }
+  if (d.unlater) { e.stopPropagation(); if (S.laterQ) delete S.laterQ[d.unlater]; save(); render(); return; }
+  if (d.unskipq) { e.stopPropagation(); if (S.skipQ) delete S.skipQ[d.unskipq]; save(); render(); return; }
+  if (d.undo) { e.stopPropagation(); delete S.done[d.undo]; save(); render(); return; }
+  if (d.inc) { e.stopPropagation(); S.obj[d.inc] = Math.min((S.obj[d.inc] || 0) + 1, +d.max || 99); save(); render(); return; }
+  if (d.dec) { e.stopPropagation(); S.obj[d.dec] = Math.max((S.obj[d.dec] || 0) - 1, 0); save(); render(); return; }
+  if (d.goal) { S.goals[d.goal] = S.goals[d.goal] ? 0 : 1; save(); render(); return; }
+  if (d.tog && !e.target.closest('button')) { ui.open[d.tog] = !ui.open[d.tog]; render(); return; }
+  if (d.jump) { document.getElementById(d.jump)?.scrollIntoView({behavior:'smooth'}); return; }
+  if (b.id === 'fk') { ui.kap = !ui.kap; render(); }
+  if (b.id === 'copy') { navigator.clipboard.writeText($('#exp').value).then(() => $('#copied').textContent = 'Copied', () => { $('#exp').select(); $('#copied').textContent = 'Select and copy it manually'; }); }
+  if (b.id === 'doimp') { try { const x = JSON.parse($('#imp').value); S.done = Object.fromEntries((x.done || []).map(i => [i, 1])); S.obj = x.obj || {}; S.tl = x.tl || {}; S.lvl = x.lvl || S.lvl; S.fac = x.fac || S.fac; S.fence = x.fence || 0; save(); syncHead(); render(); } catch(err) { $('#impmsg').textContent = 'That code is not valid.'; } }
+  if (b.id === 'objreset') { if (b.dataset.sure) { S.obj = {}; save(); render(); } else { b.dataset.sure = 1; b.textContent = 'Click again to reset'; } return; }
+  if (b.id === 'reset') { if (b.dataset.sure) { S.done = {}; S.obj = {}; S.tl = {}; S.fence = 0; save(); render(); } else { b.dataset.sure = 1; b.textContent = 'Click again to confirm'; } }
+});
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.set) { S.obj[t.dataset.set] = Math.max(0, Math.min(+t.max || 1e9, +t.value || 0)); save(); render(); }
+  if (t.dataset.qdone) { if (t.checked) complete(t.dataset.qdone); return; }
+  if (t.dataset.skip) { const k = t.dataset.skip; S.skip = (S.skip || []).filter(x => x !== k); if (t.checked) S.skip.push(k); save(); render(); }
+  if (t.dataset.loot) { S.loot = S.loot || {}; if (t.checked) S.loot[t.dataset.loot] = 1; else delete S.loot[t.dataset.loot]; save(); render(); }
+  if (t.dataset.ck) { S.obj[t.dataset.ck] = t.checked ? 1 : 0; save(); render(); }
+  if (t.dataset.tl) { S.tl[t.dataset.tl] = +t.value; save(); render(); }
+  if (t.id === 'goal') { S.goal = t.value; save(); render(); }
+  if (t.id === 'fst') { ui.st = t.value; render(); }
+  if (t.id === 'ftr') { ui.tr = t.value; render(); }
+  if (t.id === 'fmap') { ui.map = t.value; render(); }
+  if (t.id === 'isc') { ui.iscope = t.value; render(); }
+  if (t.id === 'fence') { S.fence = +t.value || 0; save(); render(); }
+  if (t.id === 'casc') { S.cascade = t.checked ? 1 : 0; save(); }
+  if (t.id === 'lvl') { S.lvl = Math.max(1, Math.min(79, +t.value || 1)); save(); render(); }
+  if (t.id === 'fac') { S.fac = t.value; save(); render(); }
+});
+document.addEventListener('input', e => {
+  if (e.target.id === 'rq') { ui.rq = e.target.value; render(); }
+  if (e.target.id === 'fq') { ui.q = e.target.value; render(); }
+  if (e.target.id === 'iq') { ui.iq = e.target.value; render(); }
+});
+document.addEventListener('toggle', e => { const d = e.target; if (d.dataset && d.dataset.lk != null) { ui.lootOpen = ui.lootOpen || new Set(); if (d.open) ui.lootOpen.add(+d.dataset.lk); else ui.lootOpen.delete(+d.dataset.lk); } }, true);
+addEventListener('hashchange', () => { scrollTo(0, 0); render(); });
+function syncHead(){ const l = $('#lvl'), f = $('#fac'); if (l) l.value = S.lvl; if (f) f.value = S.fac; }
+
+async function boot(){
+  try {
+    const r = await fetch('eft.json'); D = await r.json();
+  } catch(e) { $('#view').innerHTML = '<p>Could not load quest data. Reload the page.</p>'; return; }
+  T = D.tasks; by = Object.fromEntries(T.map(t => [t.i, t]));
+  // Game rules tarkov.dev doesn't encode: Ground Zero intro first, Jaeger after "Introduction", Ref after "Easy Money - Part 1"
+  const intro = T.filter(t => t.m === 'Ground Zero' && t.l === 1 && !t.r.length && !t.gv).map(t => t.i);
+  const jIntro = T.find(t => t.n === 'Introduction' && t.t === 'Mechanic'), refIntro = T.filter(t => t.n.startsWith('Easy Money - Part 1')).map(t => t.i);
+  INTRO = new Set(intro);
+  for (const t of T) {
+    if (INTRO.has(t.i)) continue;
+    const extra = [...intro];
+    if (t.t === 'Jaeger' && jIntro) extra.push(jIntro.i);
+    if (t.t === 'Ref' && !refIntro.includes(t.i)) extra.push(...refIntro);
+    for (const x of extra) if (x !== t.i && !t.r.some(r => reqId(r) === x)) t.r.push(x);
+    if (t.wl) { t.tq = t.wl > 1 ? [[t.t, t.wl]] : undefined; t.tqEst = 0; }
+    if (t.kl) t.l = Math.max(t.l || 1, t.kl);
+    if (!t.l) { t.l = 1; if (!t.wl && MAIN_TR.includes(t.t) && !t.tq && t.x) { const tier = t.x <= 4500 ? 1 : t.x <= 16000 ? 2 : t.x <= 36800 ? 3 : 4; if (tier > 1) { t.tq = [[t.t, tier]]; t.tqEst = 1; } } }
+  }
+  for (const t of T) for (const r of t.r) (kids[reqId(r)] = kids[reqId(r)] || []).push(t.i);
+  const col = T.find(t => t.i === '5c51aac186f77432ea65c552');
+  kappaSet = new Set(T.filter(t => t.k).map(t => t.i)); if (col) { kappaSet.add(col.i); for (const a of ancestors(col.i)) kappaSet.add(a); }
+  $('#meta').textContent = T.length + ' quests · tarkov.dev data from ' + D.v;
+  if (S.skipQ && !S.laterQ) { S.laterQ = S.skipQ; S.skipQ = {}; }
+  syncHead(); render();
+  try {
+    db = await window.claude?.use?.('db');
+    if (db) {
+      const snap = await Promise.race([db.doc('progress/main').get(), new Promise((_, rej) => setTimeout(() => rej('t'), 10000))]);
+      const remote = snap && (snap.data ? (typeof snap.data === 'function' ? snap.data() : snap.data) : snap);
+      if (remote && remote.ts > (S.ts || 0)) { S = {...S, ...remote}; try { localStorage.setItem(LS, JSON.stringify(S)); } catch(e) {} syncHead(); render(); }
+      $('#sync').textContent = 'Synced';
+      // live sync: changes saved from another tab or device (or by Claude) show up here at once
+      db.doc('progress/main').onSnapshot(sn => { if (!sn.exists || sn.metadata.hasPendingWrites) return; const r = sn.data(); if (r && r.ts > (S.ts || 0)) { S = {...S, ...JSON.parse(JSON.stringify(r))}; if (S.skipQ && !S.laterQ) { S.laterQ = S.skipQ; S.skipQ = {}; } try { localStorage.setItem(LS, JSON.stringify(S)); } catch(e) {} syncHead(); render(); } }, () => {});
+    }
+  } catch(e) { db = null; $('#sync').textContent = 'Saved in this browser'; }
+}
+boot();
+}
+</script>
+</body>
+</html>
