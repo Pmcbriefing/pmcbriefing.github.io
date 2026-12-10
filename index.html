@@ -466,6 +466,64 @@ function route(goal, cur){
   // Optional quests never push the level you need above what the goal itself needs
   const reqL = t => Math.max(t.l || 1, ...(t.tq || []).map(([tr, l]) => trRow(tr, l)[1]));
   const capL = Math.max(1, ...[...needed].map(id => reqL(by[id])));
+  // ---- Shortest path: pick one quest at a time, the one that does the most for what is still missing
+  // (each trader's reputation for the loyalty the goal needs, the XP for the level it needs, and the
+  // quest-count unlocks), using only tarkov.dev numbers. Everything picked becomes part of the route.
+  {
+    const pd = new Set(done), pc = {...cnt}, pr = {...rep}; let px = xp, pl = lvl; const PL = {};
+    const pSet = () => { for (const tr of MAIN_TR) PL[tr] = Math.max(llBase(tr, pl, pr[tr] || 0), cur ? tlOf(tr) : 1); }; pSet();
+    const pok = t => t.r.every(r => pd.has(reqId(r)) || !by[reqId(r)]) && t.l <= pl && gvOk(t, pc) && (t.tq || []).every(([tr, l]) => (PL[tr] || 1) >= l);
+    const repT = {}; for (const id of needed) for (const [tr, l] of (by[id].tq || [])) repT[tr] = Math.max(repT[tr] || 0, trRow(tr, l)[2]);
+    const xpT = D.xp[Math.min(capL, D.xp.length) - 1] || 0;
+    const apply = t => { pd.add(t.i); bump(pc, t); px += t.x || 0; for (const [n, v] of (t.rp || [])) pr[n] = (pr[n] || 0) + v; pl = Math.max(pl, LVL(px)); pSet(); };
+    for (let g = 0; g < 700; g++) {
+      const left = [...needed].filter(id => !pd.has(id));
+      const gap = {}; let anyGap = false; for (const tr in repT) { gap[tr] = Math.max(0, repT[tr] - (pr[tr] || 0)); if (gap[tr] > 1e-9) anyGap = true; }
+      const xpGap = Math.max(0, xpT - px);
+      if (!left.length && !anyGap) break;
+      const av = T.filter(t => !pd.has(t.i) && facOk(t) && !(S.skipQ && S.skipQ[t.i]) && pok(t));
+      const must = av.filter(t => needed.has(t.i));
+      if (must.length) { must.forEach(apply); continue; }
+      // which quest-count unlocks are blocking a needed quest
+      const block = new Set(); for (const id of left) { const t = by[id]; if (t.wq != null && !gvOk(t, pc)) block.add(t.t + '|' + t.wl); else for (const [v, n] of (t.gv || [])) if ((pc[D.vars[v]] || 0) < n) block.add(D.vars[v]); }
+      let best = null, bs = 0;
+      for (const t of av) {
+        if (skip(t) && !(t.rp || []).some(([n, v]) => n === t.t && gap[n] > 0)) continue;
+        let sc = 0;
+        for (const [n, v] of (t.rp || [])) if (v > 0 && gap[n] > 0) {
+          const u = Math.min(v, gap[n]); sc += u * (1 + gap[n] / repT[n]);
+          const nx = (PL[n] || 1) < 4 ? Math.max(0, trRow(n, (PL[n] || 1) + 1)[2] - (pr[n] || 0)) : 0;
+          if (nx > 0) sc += 1.5 * Math.min(v, nx) / Math.max(nx, 0.3);
+        }
+        if (xpGap > 0) sc += 0.6 * Math.min(t.x || 0, xpGap) / 40000;
+        if (block.has(t.t + '|' + t.wl) || block.has(t.t)) sc += 2;
+        if (sc > bs) { bs = sc; best = t; }
+      }
+      if (best) { apply(best); needed.add(best.i); const rr = (best.rp || []).find(([n, v]) => v > 0 && gap[n] > 0);
+        why.set(best.i, (block.has(best.t + '|' + best.wl) || block.has(best.t)) ? 'unlock:' + best.t : rr ? 'rep:' + rr[0] : 'xp'); continue; }
+      // nothing useful is open: the next thing waits for PMC level (raids)
+      let nl = 999; for (const id of left) { const t = by[id]; let n = t.l; for (const [tr, l] of (t.tq || [])) if ((PL[tr] || 1) < l) n = Math.max(n, trRow(tr, l)[1]); if (n > pl) nl = Math.min(nl, n); }
+      for (const t of T) if (!pd.has(t.i) && t.l > pl) nl = Math.min(nl, t.l);
+      if (nl > 79) break; pl = nl; px = Math.max(px, D.xp[pl - 1] || px); pSet();
+    }
+    // Trim: drop any extra quest the goal can still be reached without (rarely-useful picks from the greedy pass)
+    const base = new Set(done), extraIds = [...needed].filter(id => why.get(id) && /^(rep|unlock|xp)/.test(why.get(id)) && !base.has(id));
+    const feasible = set => {
+      const fd = new Set(done), fc = {...cnt}, fr = {...rep}; let fx = xp, fl = lvl; const FL = {};
+      const fSet = () => { for (const tr of MAIN_TR) FL[tr] = Math.max(llBase(tr, fl, fr[tr] || 0), cur ? tlOf(tr) : 1); }; fSet();
+      const fok = t => t.r.every(r => fd.has(reqId(r)) || !by[reqId(r)]) && t.l <= fl && gvOk(t, fc) && (t.tq || []).every(([tr, l]) => (FL[tr] || 1) >= l);
+      for (let g = 0; g < 200; g++) {
+        const nx = [...set].filter(id => !fd.has(id) && fok(by[id]));
+        if (nx.length) { for (const id of nx) { const t = by[id]; fd.add(id); bump(fc, t); fx += t.x || 0; for (const [n, v] of (t.rp || [])) fr[n] = (fr[n] || 0) + v; } fl = Math.max(fl, LVL(fx)); fSet(); continue; }
+        const rest = [...set].filter(id => !fd.has(id)); if (!rest.length) break;
+        let nl = 999; for (const id of rest) { const t = by[id]; let n = t.l; for (const [tr, l] of (t.tq || [])) if ((FL[tr] || 1) < l) n = Math.max(n, trRow(tr, l)[1]); if (n > fl) nl = Math.min(nl, n); }
+        if (nl > 79) return false; fl = nl; fx = Math.max(fx, D.xp[fl - 1] || fx); fSet();
+      }
+      return [...set].every(id => fd.has(id)) && Object.keys(repT).every(tr => (fr[tr] || 0) >= repT[tr] - 1e-9);
+    };
+    const smallFirst = extraIds.sort((a, b) => (by[a].rp || []).reduce((m, x) => m + Math.max(0, x[1]), 0) - (by[b].rp || []).reduce((m, x) => m + Math.max(0, x[1]), 0));
+    for (const id of smallFirst) { needed.delete(id); if (!feasible(needed)) needed.add(id); else why.delete(id); }
+  }
   for (let guard = 0; guard < 150; guard++) {
     const left = [...needed].filter(id => !done.has(id));
     const needCnt = new Set(), needRep = new Set(), needLL = new Set();
@@ -474,7 +532,7 @@ function route(goal, cur){
       else for (const [v, n] of (t.gv || [])) if ((cnt[D.vars[v]] || 0) < n) needCnt.add(D.vars[v]);
       for (const [tr, l] of (t.tq || [])) if ((LL[tr] || 1) < l && (rep[tr] || 0) < trRow(tr, l)[2]) needRep.add(tr); }
     if (goal === 'kappa') for (const tr of MAIN_TR) if ((rep[tr] || 0) < trRow(tr, 4)[2]) needRep.add(tr);
-    if (!left.length && !needRep.size) break;
+    if (!left.length) break;
     const av = T.filter(t => !done.has(t.i) && facOk(t) && ok(t) && !(S.skipQ && S.skipQ[t.i]) && !(S.laterQ && S.laterQ[t.i])), avIds = new Set(av.map(t => t.i));
     const must = av.filter(t => needed.has(t.i));
     // Greedy filler choice: each pick lowers the trader's remaining rep gap, so one trader isn't over-farmed
@@ -492,7 +550,7 @@ function route(goal, cur){
       if (t.wl && needLL.has(lk) && (cnt[lk] || 0) + (llTaken[lk] || 0) < 99) { sc += 20; w = 'unlock:' + t.t; } else if (needCnt.has(t.t)) { sc += 0.5; w = w || 'unlock:' + t.t; }
       if (skip(t) && !(w === 'rep:' + t.t || w === 'unlock:' + t.t && needLL.has(lk))) sc = 0;
       return {t, sc, w}; };
-    while (fill.length < 16) {
+    while (false) {
       let best = null; for (const t of pool) { if (fill.some(x => x.t === t)) continue; if (fill.filter(x => x.t.t === t.t).length >= 3) continue; const x = score(t); if (x.sc > 0 && (!best || x.sc > best.sc || x.sc === best.sc && x.t.l < best.t.l)) best = x; }
       if (!best) break; fill.push(best);
       for (const [n, v] of (best.t.rp || [])) { if (gap[n] > 0) gap[n] = Math.max(0, gap[n] - v); if (v > 0) gotNx[n] = (gotNx[n] || 0) + v; }
@@ -501,7 +559,7 @@ function route(goal, cur){
     const pick = [...must.map(t => t.i), ...fill.map(x => { why.set(x.t.i, x.w); return x.t.i; })];
     // same-raid extras: easy quests available now on a map you're already going to this step
     const raidMaps = new Map(); for (const id of pick) for (const m of (by[id].ms || [])) if (by[id].ms.length <= 4) raidMaps.set(m, (raidMaps.get(m) || 0) + 1);
-    if (pick.length) {
+    if (false) {
       const extra = av.filter(t => !pick.includes(t.i) && !skip(t) && reqL(t) <= capL && t.ms && !t.keys && (t.x || 0) <= 10000 && (t.wl || 1) <= 2 && t.ms.some(m => raidMaps.has(m)))
         .map(t => ({t, m: t.ms.filter(m => raidMaps.has(m)).sort((a, b) => raidMaps.get(b) - raidMaps.get(a))[0]}))
         .sort((a, b) => raidMaps.get(b.m) - raidMaps.get(a.m) || (a.t.x || 0) - (b.t.x || 0)).slice(0, 5);
@@ -551,7 +609,7 @@ function route(goal, cur){
     steps.push({ids: pick, opened, need, lvlFrom: lv0, lvlTo: lvl, ups: MAIN_TR.filter(tr => LL[tr] > before[tr]).map(tr => tr + ' LL' + LL[tr])});
   }
   const stuck = [...needed].filter(id => !done.has(id));
-  const note = goal === 'kappa' ? 'Collector chain plus enough trader quests for LL4 with every main trader. Fence rep 3 comes from Scav runs, not quests.' : '';
+  const note = goal === 'kappa' ? 'Shortest route from a new level 1 character: the Collector chain plus the fewest extra quests whose tarkov.dev reputation gets every main trader to LL4. Fence rep 3 comes from Scav runs, not quests.' : '';
   return {steps, stuck, why, needed, note, paired};
 }
 let routeCache = null;
@@ -601,6 +659,7 @@ function whyChip(w){
   if (w === 'resched') return '<span class="chip" title="You chose Later: moved to a later step that goes to its map">↻ Moved later</span>';
   if (w.startsWith('map:')) return '<span class="chip">Same raid on ' + esc(w.slice(4)) + '</span>';
   if (w.startsWith('unlock:')) return '<span class="chip">Opens more ' + esc(w.slice(7)) + ' tasks</span>';
+  if (w === 'xp') return '<span class="chip">XP for the level</span>';
   return '<span class="chip">Needed for later</span>';
 }
 function goalSelect(){
