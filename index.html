@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Tarkov · Quests</title>
+<title>PMC Briefing · Tarkov quests</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-/* VOICE: field report, dry and useful. IDEA: a PMC ops folder — quest cards with red tape.
+/* VOICE: field report, dry and useful. IDEA: a PMC ops briefing screen, like the in-game task list.
    PICTURE: the tool itself: big Kappa meter + priority list on top.
-   COLOUR/TYPE: deep olive, bone ink, red-tape accent; Barlow Condensed + Barlow.
+   COLOUR/TYPE: near-black ground, dark steel-blue panels, cold blue accent; Barlow Condensed + Barlow.
    LAYOUT: header with level/faction, tabs, one column of cards up to 1100px. */
-:root{color-scheme:light dark;--bg:light-dark(#e8e4d4,#1c1f18);--card:light-dark(#f6f3e8,#262a21);--line:light-dark(#c9c3ab,#3a4032);--ink:light-dark(#1d2018,#e4dfcb);--mut:light-dark(#5d5f51,#a5a48e);--acc:light-dark(#b3321f,#e0533a);--ok:light-dark(#3d6b2c,#8fbf6a);--k:light-dark(#6a4fa0,#b49cf0);--chip:light-dark(#e1dcc6,#323729)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:dark;--bg:#0a0d10;--card:#111a22;--line:#22313d;--ink:#d6dde3;--mut:#8394a2;--acc:#3d8fd6;--ok:#4f9a5c;--k:#8d7bd8;--chip:#1a2733}
+body{background:linear-gradient(180deg,#0d141b 0,#0a0d10 340px) fixed}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3,.cond{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:600;line-height:1.1;margin:0}
@@ -40,7 +40,7 @@ nav a.on{color:var(--ink);border-color:var(--acc)}
 </style>
 <header><div class="wrap">
  <div class="top">
-  <div><h1>Tarkov <b>·</b> Quests</h1><div class="sub" id="meta">Loading data from tarkov.dev…</div></div>
+  <div><h1>PMC <b>Briefing</b></h1><div class="sub" id="meta">Loading data from tarkov.dev…</div></div>
   <div class="ctl">
    <span id="sync"></span>
   </div>
@@ -125,7 +125,7 @@ textarea{width:100%;min-height:120px;font:13px ui-monospace,monospace;border:1px
 .wk:hover{text-decoration:underline}
 .node.dn h3 .wk{text-decoration:none}
 .loot{background:color-mix(in srgb,var(--k) 10%,var(--card));border:1px dashed var(--k);border-radius:8px;padding:10px 14px;margin:8px 0}
-.loot summary{cursor:pointer}.ico{flex:none;width:32px;height:32px;border-radius:4px;border:1px solid var(--line);background:#2a2d25 url(icons.webp) no-repeat}
+.loot summary{cursor:pointer}.ico{flex:none;width:32px;height:32px;border-radius:4px;border:1px solid var(--line);background:#18222c url(icons.webp) no-repeat}
 .loot ul{margin:6px 0 0;padding:0;list-style:none}.loot li{margin:2px 0;display:flex;gap:10px;align-items:center;padding:4px 0;border-bottom:1px solid color-mix(in srgb,var(--k) 20%,transparent)}.loot li:last-child{border:0}.loot .lt{flex:1}.loot .face{border-radius:4px;font-size:10px}.loot li{gap:6px}.loot li.got .lt{text-decoration:line-through;color:var(--mut)}
 .raid{margin:10px 0 4px}.rh{font:600 18px "Barlow Condensed",sans-serif;color:var(--acc);margin:12px 0 2px;border-bottom:1px solid var(--line);padding-bottom:2px}
 .brief{background:var(--card);border:1px solid var(--acc);border-radius:8px;padding:8px 12px;margin:6px 0 8px}.brief summary{cursor:pointer;font:600 17px "Barlow Condensed",sans-serif}.brief .obj{padding:4px 0}.bq{display:flex;gap:6px;align-items:center;font-size:13px;margin-top:8px}.bq .face{font-size:9px}
@@ -145,7 +145,7 @@ const CAT = {ammo:'Ammo',armor:'Armor',gun:'Weapon',mod:'Mod',meds:'Meds',bag:'B
 const GOALS = [['kappa','Kappa'],['ammo','Better ammo'],['armor','Better armor'],['gun','Weapons'],['rep','Rep for LL4'],['open','Unlock quests']];
 const LS = 'eftTracker.v1';
 let D, T = [], by = {}, kids = {}, kappaSet = new Set(), db = null, saveTimer = null, chain = Promise.resolve();
-let S = {lvl:1, fac:'USEC', done:{}, obj:{}, tl:{}, fence:0, goals:{kappa:1,ammo:1,armor:1,gun:0,rep:1,open:1}, cascade:1, goal:'kappa', skip:['Peacekeeper'], ts:0};
+let S = {lvl:1, fac:'USEC', done:{}, obj:{}, tl:{}, fence:0, goals:{kappa:1,ammo:1,armor:1,gun:0,rep:1,open:1}, cascade:1, goal:'kappa', skip:[], ts:0};
 const recent = new Set();
 const ui = {rq: '', q:'', st:'av', tr:'', map:'', kap:0, open:{}, iscope:'av', iq:''};
 try { const l = JSON.parse(localStorage.getItem(LS)); if (l) S = {...S, ...l}; } catch(e) {}
