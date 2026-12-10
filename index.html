@@ -426,7 +426,7 @@ function vAjustes(){
 
 
 let trDone = {}, INTRO = new Set(), TR_UNLOCK = {};
-const bump = (cnt, t) => { cnt[t.t] = (cnt[t.t] || 0) + 1; if (t.wl) cnt[t.t + '|' + t.wl] = (cnt[t.t + '|' + t.wl] || 0) + 1; };
+const bump = (cnt, t) => { if (t.tour) return; cnt[t.t] = (cnt[t.t] || 0) + 1; if (t.wl) cnt[t.t + '|' + t.wl] = (cnt[t.t + '|' + t.wl] || 0) + 1; };
 function countTr(){ trDone = {}; for (const id in S.done) { const t = by[id]; if (t) bump(trDone, t); } }
 // wiki: 'LL quests' = how many of this trader's quests at the same loyalty level must be done first
 const llqNeed = t => t.wq == null ? 0 : typeof t.wq === 'object' ? (t.wq[S.fac] || 0) : t.wq;
@@ -444,10 +444,11 @@ const trRow0 = (tr, l) => ((D.traders.find(x => x.n === tr) || {lv: []}).lv.find
 function llBase(tr, lvl, rep){ const lv = (D.traders.find(x => x.n === tr) || {lv: []}).lv; let ll = 1; for (const [L, pl, r] of lv) if (lvl >= pl && rep >= r - 1e-9) ll = Math.max(ll, L); return ll; }
 
 
-function route(goal, cur){
+function route(goal, cur, force){
   const why = new Map(), needed = new Set();
   const addNeed = id => { if (!by[id] || !facOk(by[id])) return; needed.add(id); for (const a of ancestors(id)) if (facOk(by[a])) needed.add(a); };
   if (goal === 'kappa') for (const id of kappaSet) addNeed(id); else addNeed(goal.slice(2));
+  if (force) addNeed(force);
   // a quest that needs loyalty with a locked trader (Jaeger, Ref) also needs the quest that unlocks that trader
   for (const id of [...needed]) for (const [tr] of (by[id].tq || [])) if (TR_UNLOCK[tr]) addNeed(TR_UNLOCK[tr]);
   for (const id of needed) why.set(id, goal === 'kappa' && kappaSet.has(id) ? 'kappa' : id === goal.slice(2) ? 'goal' : 'pre');
@@ -501,6 +502,8 @@ function route(goal, cur){
       }
       if (best) { apply(best); needed.add(best.i); const rr = (best.rp || []).find(([n, v]) => v > 0 && gap[n] > 0);
         why.set(best.i, (block.has(best.t + '|' + best.wl) || block.has(best.t)) ? 'unlock:' + best.t : rr ? 'rep:' + rr[0] : 'xp'); continue; }
+      // nothing useful is open: first try the next Tour step (it opens a trader or a map), then PMC level (raids)
+      { const nt = T.find(t => t.tour && !pd.has(t.i) && pok(t)); if (nt && (left.length || anyGap)) { apply(nt); needed.add(nt.i); why.set(nt.i, 'pre'); continue; } }
       // nothing useful is open: the next thing waits for PMC level (raids)
       let nl = 999; for (const id of left) { const t = by[id]; let n = t.l; for (const [tr, l] of (t.tq || [])) if ((PL[tr] || 1) < l) n = Math.max(n, trRow(tr, l)[1]); if (n > pl) nl = Math.min(nl, n); }
       for (const t of T) if (!pd.has(t.i) && t.l > pl) nl = Math.min(nl, t.l);
@@ -609,11 +612,18 @@ function route(goal, cur){
     steps.push({ids: pick, opened, need, lvlFrom: lv0, lvlTo: lvl, ups: MAIN_TR.filter(tr => LL[tr] > before[tr]).map(tr => tr + ' LL' + LL[tr])});
   }
   const stuck = [...needed].filter(id => !done.has(id));
-  const note = goal === 'kappa' ? 'Shortest route from a new level 1 character: the Collector chain plus the fewest extra quests whose tarkov.dev reputation gets every main trader to LL4. Fence rep 3 comes from Scav runs, not quests.' : '';
+  const note = goal === 'kappa' ? 'Shortest route from a new level 1 character: the Tour story steps that open traders and maps (EFT Wiki), the Collector chain, and the fewest extra quests whose tarkov.dev reputation gets every main trader to LL4. Fence rep 3 comes from Scav runs, not quests.' : '';
   return {steps, stuck, why, needed, note, paired};
 }
+// Opening more maps early (later Tour steps) can make the rest shorter: try each and keep the route with the fewest quests
+function routeBest(goal, cur){
+  const count = r => r.steps.reduce((n, x) => n + (x.ids ? x.ids.length : 0), 0) + (r.stuck.length ? 1e6 : 0);
+  let best = route(goal, cur), bn = count(best);
+  for (const t of T) if (t.tour && !(cur && isDone(t.i))) { const r = route(goal, cur, t.i), n = count(r); if (n < bn) { best = r; bn = n; } }
+  return best;
+}
 let routeCache = null;
-function routeC(goal){ const smart = S.mode === 'smart'; const key = (smart ? 'S|' + S.lvl + '|' + JSON.stringify(S.tl) + '|' + Object.keys(S.done).length + '|' + Object.keys(S.done).slice(-3).join(',') + '|' : 'F|') + goal + '|' + S.fac + '|' + (S.skip || []).join(',') + '|' + Object.keys(S.skipQ || {}).join(',') + '|' + Object.keys(S.laterQ || {}).join(','); if (!routeCache || routeCache.key !== key) routeCache = {key, val: route(goal, smart)}; return routeCache.val; }
+function routeC(goal){ const smart = S.mode === 'smart'; const key = (smart ? 'S|' + S.lvl + '|' + JSON.stringify(S.tl) + '|' + Object.keys(S.done).length + '|' + Object.keys(S.done).slice(-3).join(',') + '|' : 'F|') + goal + '|' + S.fac + '|' + (S.skip || []).join(',') + '|' + Object.keys(S.skipQ || {}).join(',') + '|' + Object.keys(S.laterQ || {}).join(','); if (!routeCache || routeCache.key !== key) routeCache = {key, val: routeBest(goal, smart)}; return routeCache.val; }
 // Raid checklist: everything to do on one map for this step, so nothing is forgotten mid-raid
 const HANDIN = new Set(['giveItem','giveQuestItem','traderLevel','traderStanding','taskStatus','skill','sellItem','buildWeapon','dialogue','findItem']);
 const keyChip = t => t.keys ? '<span class="chip a" title="' + (t.kl ? 'On the flea from level ' + t.kl + ', or find it in raid' : 'Not on the flea: find it in raid') + '">🔑 ' + t.keys.map(g => g.map(esc).join(' or ')).join(' + ') + '</span>' : '';
@@ -780,7 +790,7 @@ function render(){
 }
 function complete(id){
   S.done[id] = 1; recent.add(id);
-  if (S.cascade) for (const a of ancestors(id)) S.done[a] = 1;
+  for (const a of ancestors(id)) if (S.cascade || by[a].tour) S.done[a] = 1;
   save(); render();
 }
 
@@ -838,11 +848,48 @@ async function boot(){
   try {
     const r = await fetch('eft.json'); D = await r.json();
   } catch(e) { $('#view').innerHTML = '<p>Could not load quest data. Reload the page.</p>'; return; }
-  T = D.tasks; by = Object.fromEntries(T.map(t => [t.i, t]));
+  T = D.tasks;
+  // ---- Story chapter "Tour" (EFT Wiki): it unlocks the traders and the maps, so it is part of every route.
+  // tarkov.dev has no story data. Each step is a task here; quests need the step that opens their trader and maps.
+  const TOUR = [
+    ['Escape Ground Zero', 'Therapist', 'Ground Zero', ['Extract from Ground Zero (the opening raid)'], [], []],
+    ['Streets of Tarkov access', 'Therapist', null, ['Hand over 250,000 Roubles to Therapist'], [], ['Streets of Tarkov']],
+    ['Ragman - Interchange', 'Ragman', 'Interchange', ['Survive and extract from Interchange (or visit it 3 times)'], ['Skier'], ['Customs']],
+    ['Skier - Customs', 'Skier', 'Customs', ['Survive and extract from Customs (or visit it 3 times)', 'Hand over 5 found in raid building materials to Skier'], ['Mechanic'], ['Factory', 'Night Factory']],
+    ['Mechanic - Factory', 'Mechanic', 'Factory', ['Survive and extract from Factory (or visit it 3 times)', 'Hand over 2 found in raid weapons to Mechanic'], ['Prapor'], ['Woods']],
+    ['Skier - Woods', 'Skier', 'Woods', ['Eliminate 3 targets on Woods', 'Survive and extract from Woods (or visit it 3 times)'], ['Peacekeeper'], ['Shoreline']],
+    ['Prapor - Reserve', 'Prapor', 'Shoreline', ['Use the intercom at the Terminal on Shoreline', 'Survive and extract from Shoreline (or visit it 3 times)', 'Hand over 5 PMC dogtags to Prapor'], [], ['Reserve']],
+    ['Mechanic - Lighthouse', 'Mechanic', null, ['Hand over 8,000 USD to Mechanic'], [], ['Lighthouse']],
+    ['Secret facility - The Lab', 'Mechanic', 'The Lab', ['Enter The Lab (keycard) from Streets or Factory', 'Search the top management offices and the server room', 'Find the escape path through the drainage'], [], ['The Lab']]];
+  const trOpen = {}, mapOpen = {};
+  TOUR.forEach(([n, tr, m, objs, trs, maps], k) => {
+    const id = 'tour' + (k + 1);
+    T.push({i: id, n: 'Tour ' + (k + 1) + ': ' + n, t: tr, l: 1, x: 0, r: k ? ['tour' + k] : [], m: m || undefined, ms: m ? [m] : undefined, tour: 1, w: 'Tour',
+      o: objs.map(d => ({y: 'mark', d, mp: m ? [m] : undefined}))});
+    for (const x of trs) trOpen[x] = id; for (const x of maps) mapOpen[x] = id;
+  });
+  const tourN = id => +String(id).slice(4);
+  for (const t of T) {
+    if (t.tour) continue;
+    const need = new Set();
+    if (trOpen[t.t]) need.add(trOpen[t.t]);
+    // each objective needs one of its maps open; with no per-objective maps, use the quest's maps
+    // (two maps or fewer: all of them; more: any one is enough)
+    const groups = (t.o || []).filter(o => o.mp && o.mp.length).map(o => o.mp);
+    const ms = t.ms || [];
+    const gs = groups.length ? groups : ms.length && ms.length <= 2 ? ms.map(m => [m]) : ms.length ? [ms] : [];
+    for (const g of gs) { const opts = g.map(m => mapOpen[m] || '').filter(x => x !== undefined); if (opts.some(x => !x)) continue; const first = opts.sort((a, b) => tourN(a) - tourN(b))[0]; if (first) need.add(first); }
+    // keep only the latest step needed: earlier ones come with it
+    if (need.size) { const last = [...need].sort((a, b) => tourN(b) - tourN(a))[0]; if (!t.r.includes(last)) t.r.push(last); }
+  }
+  by = Object.fromEntries(T.map(t => [t.i, t]));
+  // a ticked quest means the Tour steps it needed are done too
+  for (const id of Object.keys(S.done)) if (by[id]) for (const a of ancestors(id)) if (by[a].tour) S.done[a] = 1;
   // Ground Zero intro quests are only used for sorting; Jaeger and Ref open after the quests tarkov.dev lists as unlocking them
   const intro = T.filter(t => t.m === 'Ground Zero' && t.l === 1 && !t.r.length && !t.gv).map(t => t.i);
   const jIntro = T.find(t => t.n === 'Introduction' && t.t === 'Mechanic'), refIntro = T.filter(t => t.n.startsWith('Easy Money - Part 1')).map(t => t.i);
   INTRO = new Set(intro);
+  Object.assign(TR_UNLOCK, trOpen);
   if (jIntro) TR_UNLOCK.Jaeger = jIntro.i; if (refIntro[0]) TR_UNLOCK.Ref = refIntro[0];
   // Only tarkov.dev unlock rules: quest, trader-loyalty and level requirements, quest-count counters,
   // plus the two trader unlocks tarkov.dev lists as quest rewards (Jaeger, Ref)
