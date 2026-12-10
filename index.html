@@ -275,7 +275,7 @@ function value(t, reasons){
     if (g.armor && u.cat === 'armor') { const c = u.st || 4, w = c >= 5 ? 35 : c >= 4 ? 18 : 6; v += w; R.push([w > 20 ? 'a' : '', u.sh + (u.st ? ' (class ' + c + ')' : '')]); }
     if (g.gun && u.cat === 'gun') { v += 12; R.push(['', u.sh]); }
   }
-  if (g.rep) for (const [tr, s] of (t.rp || [])) if (MAIN_TR.includes(tr) && (S.tl[tr] || 1) < 4 && s > 0) { v += Math.min(s * 30, 30); R.push(['', '+' + s + ' ' + tr]); }
+  if (g.rep) for (const [tr, s] of (t.rp || [])) if (MAIN_TR.includes(tr) && tlOf(tr) < 4 && s > 0) { v += Math.min(s * 30, 30); R.push(['', '+' + s + ' ' + tr]); }
   return v;
 }
 function priority(t){
@@ -329,7 +329,7 @@ function taskHtml(t, score){
 function kappaStats(){
   const ks = [...kappaSet].map(id => by[id]), kd = ks.filter(t => isDone(t.i)).length;
   const col = T.find(t => t.i === '5c51aac186f77432ea65c552'), lvlNeed = col ? col.l : 42;
-  const trOk = MAIN_TR.filter(tr => (S.tl[tr] || 1) >= 4).length;
+  const trOk = MAIN_TR.filter(tr => tlOf(tr) >= 4).length;
   const parts = kd + trOk + (S.lvl >= lvlNeed ? 1 : 0) + (S.fence >= 3 ? 1 : 0), total = ks.length + MAIN_TR.length + 2;
   return {ks, kd, trOk, lvlNeed, pct: Math.round(parts / total * 100), col};
 }
@@ -405,7 +405,7 @@ function vObjetos(){
 
 function vKappa(){
   const k = kappaStats();
-  const lvSel = tr => '<label class="panel" style="display:grid;gap:4px"><span class="cond" style="font-size:18px">' + tr + '</span><select class="inp" data-tl="' + tr + '">' + [1,2,3,4].map(l => '<option' + ((S.tl[tr] || 1) === l ? ' selected' : '') + '>' + l + '</option>').join('') + '</select><span class="why">' + ((S.tl[tr] || 1) >= 4 ? 'Done' : 'Needs LL4') + '</span></label>';
+  const lvSel = tr => '<label class="panel" style="display:grid;gap:4px"><span class="cond" style="font-size:18px">' + tr + '</span><select class="inp" data-tl="' + tr + '">' + '<option value="0"' + (!S.tl[tr] ? ' selected' : '') + '>Auto · LL' + autoLL(tr) + '</option>' + [1,2,3,4].map(l => '<option value="' + l + '"' + (S.tl[tr] === l ? ' selected' : '') + '>LL' + l + '</option>').join('') + '</select><span class="why">' + (tlOf(tr) >= 4 ? 'Done' : 'Needs LL4') + '</span></label>';
   const chain = k.ks.sort((a, b) => a.l - b.l);
   return '<div class="panel" style="margin-bottom:18px"><div class="big">' + k.pct + '%</div><div class="meter"><i style="width:' + k.pct + '%"></i></div>'
     + '<p class="why">Per current tarkov.dev data, “Collector” (Fence) requires these ' + k.ks.length + ' chain quests, level ' + k.lvlNeed + ' and loyalty level 4 with the seven main traders. Since 1.1 it also requires Fence reputation 3.</p>'
@@ -432,8 +432,14 @@ function countTr(){ trDone = {}; for (const id in S.done) { const t = by[id]; if
 const llqNeed = t => t.wq == null ? 0 : typeof t.wq === 'object' ? (t.wq[S.fac] || 0) : t.wq;
 const gvOk = (t, cnt) => t.wq != null ? (cnt[t.t + '|' + t.wl] || 0) >= llqNeed(t) : (!t.gv || t.gv.every(([v, n]) => (cnt[D.vars[v]] || 0) >= n));
 const LVL = xp => { let l = 1; while (l < D.xp.length && xp >= D.xp[l]) l++; return l; };
-function llFor(tr, lvl, rep){ const lv = (D.traders.find(x => x.n === tr) || {lv: []}).lv; let ll = 1; for (const [L, pl, r] of lv) if (lvl >= pl && rep >= r - 1e-9) ll = Math.max(ll, L); return Math.max(ll, S.tl[tr] || 1); }
+function llFor(tr, lvl, rep){ const lv = (D.traders.find(x => x.n === tr) || {lv: []}).lv; let ll = 1; for (const [L, pl, r] of lv) if (lvl >= pl && rep >= r - 1e-9) ll = Math.max(ll, L); return Math.max(ll, tlOf(tr)); }
 
+// Loyalty worked out from your ticked quests: the reputation they gave, your PMC level, and the highest loyalty tier you've done a quest from
+function autoLL(tr){
+  let r = 0, tier = 1; for (const id in S.done) { const t = by[id]; if (!t) continue; for (const [n, v] of (t.rp || [])) if (n === tr) r += v; if (t.t === tr) tier = Math.max(tier, t.wl || 1, ...(t.tq || []).filter(x => x[0] === tr).map(x => x[1])); }
+  return Math.max(llBase(tr, S.lvl, r), tier);
+}
+const tlOf = tr => S.tl[tr] || autoLL(tr);
 const trRow0 = (tr, l) => ((D.traders.find(x => x.n === tr) || {lv: []}).lv.find(r => r[0] === l) || [l, 0, 0]);
 function llBase(tr, lvl, rep){ const lv = (D.traders.find(x => x.n === tr) || {lv: []}).lv; let ll = 1; for (const [L, pl, r] of lv) if (lvl >= pl && rep >= r - 1e-9) ll = Math.max(ll, L); return ll; }
 
@@ -449,8 +455,8 @@ function route(goal, cur){
   if (cur) for (const id of done) for (const [n, v] of (by[id].rp || [])) rep[n] = (rep[n] || 0) + v;
   let lvl = cur ? S.lvl : 1, xp = cur ? (D.xp[lvl - 1] || 0) : 0;
   // Smart mode trusts the loyalty levels you entered: LL3 means you already have at least LL3's reputation
-  if (cur) for (const tr of MAIN_TR) if ((S.tl[tr] || 1) > 1) rep[tr] = Math.max(rep[tr] || 0, trRow0(tr, S.tl[tr])[2]);
-  const LL = {}, setLL = () => { for (const tr of MAIN_TR) LL[tr] = Math.max(llBase(tr, lvl, rep[tr] || 0), cur ? (S.tl[tr] || 1) : 1); }; setLL();
+  if (cur) for (const tr of MAIN_TR) if (tlOf(tr) > 1) rep[tr] = Math.max(rep[tr] || 0, trRow0(tr, tlOf(tr))[2]);
+  const LL = {}, setLL = () => { for (const tr of MAIN_TR) LL[tr] = Math.max(llBase(tr, lvl, rep[tr] || 0), cur ? tlOf(tr) : 1); }; setLL();
   const trRow = (tr, l) => ((D.traders.find(x => x.n === tr) || {lv: []}).lv.find(r => r[0] === l) || [l, 0, 0]);
   const ok = t => t.r.every(r => done.has(reqId(r)) || !by[reqId(r)]) && t.l <= lvl && gvOk(t, cnt) && (t.tq || []).every(([tr, l]) => (LL[tr] || 1) >= l);
   const skip = t => (S.skip || []).includes(t.t);
@@ -648,7 +654,7 @@ function vRoadmap(){
   let k2 = 0;
   const smart = S.mode === 'smart';
   const modeBar = '<div class="modes"><button class="tog" data-mode="fixed" aria-pressed="' + !smart + '">Fixed route</button><button class="tog" data-mode="smart" aria-pressed="' + smart + '">Smart: adapts to your progress</button><span class="why">' + (smart ? 'Steps are re-planned from what you have done and your level (' + S.lvl + '). Done quests leave the list.' : 'The same route from level 1; ticked quests turn green.') + '</span></div>';
-  const tlBar = smart ? '<div class="panel tlbar"><span class="cond">Your loyalty levels</span><span class="why">Set them as in game so Smart mode knows which quests you can already take.</span><div class="tlrow">' + MAIN_TR.map(tr => '<label title="' + tr + '">' + face(tr) + '<select class="inp" data-tl="' + tr + '">' + [1,2,3,4].map(l => '<option value="' + l + '"' + ((S.tl[tr] || 1) === l ? ' selected' : '') + '>LL' + l + '</option>').join('') + '</select></label>').join('') + '</div></div>' : '';
+  const tlBar = smart ? '<div class="panel tlbar"><span class="cond">Your loyalty levels</span><span class="why">Worked out from the quests you have ticked and your level. If the game shows a higher level, pick it.</span><div class="tlrow">' + MAIN_TR.map(tr => '<label title="' + tr + '">' + face(tr) + '<select class="inp" data-tl="' + tr + '">' + '<option value="0"' + (!S.tl[tr] ? ' selected' : '') + '>Auto · LL' + autoLL(tr) + '</option>' + [1,2,3,4].map(l => '<option value="' + l + '"' + (S.tl[tr] === l ? ' selected' : '') + '>LL' + l + '</option>').join('') + '</select></label>').join('') + '</div></div>' : '';
   const nextRaid = () => {
     if (!smart) return '';
     const st = steps.filter(x => x.ids); if (!st.length) return '';
@@ -747,7 +753,7 @@ document.addEventListener('change', e => {
   if (t.dataset.skip) { const k = t.dataset.skip; S.skip = (S.skip || []).filter(x => x !== k); if (t.checked) S.skip.push(k); save(); render(); }
   if (t.dataset.loot) { S.loot = S.loot || {}; if (t.checked) S.loot[t.dataset.loot] = 1; else delete S.loot[t.dataset.loot]; save(); render(); }
   if (t.dataset.ck) { S.obj[t.dataset.ck] = t.checked ? 1 : 0; save(); render(); }
-  if (t.dataset.tl) { S.tl[t.dataset.tl] = +t.value; save(); render(); }
+  if (t.dataset.tl) { if (+t.value) S.tl[t.dataset.tl] = +t.value; else delete S.tl[t.dataset.tl]; save(); render(); }
   if (t.id === 'goal') { S.goal = t.value; save(); render(); }
   if (t.id === 'fst') { ui.st = t.value; render(); }
   if (t.id === 'ftr') { ui.tr = t.value; render(); }
