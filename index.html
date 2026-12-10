@@ -37,6 +37,7 @@ nav{display:flex;gap:4px;overflow-x:auto;margin-top:14px}
 nav a{flex:none;padding:10px 14px;text-decoration:none;color:var(--mut);font:600 18px "Barlow Condensed",sans-serif;border-bottom:3px solid transparent}
 nav a.on{color:var(--ink);border-color:var(--acc)}
 #sync{font-size:12px;color:var(--mut)}
+.tlbar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-bottom:16px}.tlrow{display:flex;flex-wrap:wrap;gap:10px}.tlrow label{display:flex;align-items:center;gap:6px}.tlrow select{min-height:34px;padding:2px 6px}
 #rank{display:none;position:relative}
 #rank.on{display:block}
 .rk{display:flex;align-items:center;gap:10px;padding:6px 14px 6px 8px;border:1px solid var(--rc,#3d8fd6);border-radius:40px;background:linear-gradient(135deg,rgba(255,255,255,.06),rgba(0,0,0,.25));cursor:pointer;position:relative;overflow:hidden;color:var(--ink);box-shadow:0 0 18px -6px var(--rc,#3d8fd6)}
@@ -433,6 +434,7 @@ const gvOk = (t, cnt) => t.wq != null ? (cnt[t.t + '|' + t.wl] || 0) >= llqNeed(
 const LVL = xp => { let l = 1; while (l < D.xp.length && xp >= D.xp[l]) l++; return l; };
 function llFor(tr, lvl, rep){ const lv = (D.traders.find(x => x.n === tr) || {lv: []}).lv; let ll = 1; for (const [L, pl, r] of lv) if (lvl >= pl && rep >= r - 1e-9) ll = Math.max(ll, L); return Math.max(ll, S.tl[tr] || 1); }
 
+const trRow0 = (tr, l) => ((D.traders.find(x => x.n === tr) || {lv: []}).lv.find(r => r[0] === l) || [l, 0, 0]);
 function llBase(tr, lvl, rep){ const lv = (D.traders.find(x => x.n === tr) || {lv: []}).lv; let ll = 1; for (const [L, pl, r] of lv) if (lvl >= pl && rep >= r - 1e-9) ll = Math.max(ll, L); return ll; }
 
 
@@ -446,7 +448,9 @@ function route(goal, cur){
   const done = cur ? new Set(Object.keys(S.done).filter(id => by[id])) : new Set(), cnt = cur ? {...trDone} : {}, rep = {};
   if (cur) for (const id of done) for (const [n, v] of (by[id].rp || [])) rep[n] = (rep[n] || 0) + v;
   let lvl = cur ? S.lvl : 1, xp = cur ? (D.xp[lvl - 1] || 0) : 0;
-  const LL = {}, setLL = () => { for (const tr of MAIN_TR) LL[tr] = llBase(tr, lvl, rep[tr] || 0); }; setLL();
+  // Smart mode trusts the loyalty levels you entered: LL3 means you already have at least LL3's reputation
+  if (cur) for (const tr of MAIN_TR) if ((S.tl[tr] || 1) > 1) rep[tr] = Math.max(rep[tr] || 0, trRow0(tr, S.tl[tr])[2]);
+  const LL = {}, setLL = () => { for (const tr of MAIN_TR) LL[tr] = Math.max(llBase(tr, lvl, rep[tr] || 0), cur ? (S.tl[tr] || 1) : 1); }; setLL();
   const trRow = (tr, l) => ((D.traders.find(x => x.n === tr) || {lv: []}).lv.find(r => r[0] === l) || [l, 0, 0]);
   const ok = t => t.r.every(r => done.has(reqId(r)) || !by[reqId(r)]) && t.l <= lvl && gvOk(t, cnt) && (t.tq || []).every(([tr, l]) => (LL[tr] || 1) >= l);
   const skip = t => (S.skip || []).includes(t.t);
@@ -480,8 +484,8 @@ function route(goal, cur){
       if (t.wl && needLL.has(lk) && (cnt[lk] || 0) + (llTaken[lk] || 0) < 99) { sc += 20; w = 'unlock:' + t.t; } else if (needCnt.has(t.t)) { sc += 0.5; w = w || 'unlock:' + t.t; }
       if (skip(t) && !(w === 'rep:' + t.t || w === 'unlock:' + t.t && needLL.has(lk))) sc = 0;
       return {t, sc, w}; };
-    while (fill.length < 12) {
-      let best = null; for (const t of pool) { if (fill.some(x => x.t === t)) continue; const x = score(t); if (x.sc > 0 && (!best || x.sc > best.sc || x.sc === best.sc && x.t.l < best.t.l)) best = x; }
+    while (fill.length < 16) {
+      let best = null; for (const t of pool) { if (fill.some(x => x.t === t)) continue; if (fill.filter(x => x.t.t === t.t).length >= 3) continue; const x = score(t); if (x.sc > 0 && (!best || x.sc > best.sc || x.sc === best.sc && x.t.l < best.t.l)) best = x; }
       if (!best) break; fill.push(best);
       for (const [n, v] of (best.t.rp || [])) { if (gap[n] > 0) gap[n] = Math.max(0, gap[n] - v); if (v > 0) gotNx[n] = (gotNx[n] || 0) + v; }
       if (best.t.wl) { const lk = best.t.t + '|' + best.t.wl; llTaken[lk] = (llTaken[lk] || 0) + 1; }
@@ -543,7 +547,7 @@ function route(goal, cur){
   return {steps, stuck, why, needed, note, paired};
 }
 let routeCache = null;
-function routeC(goal){ const smart = S.mode === 'smart'; const key = (smart ? 'S|' + S.lvl + '|' + Object.keys(S.done).length + '|' + Object.keys(S.done).slice(-3).join(',') + '|' : 'F|') + goal + '|' + S.fac + '|' + (S.skip || []).join(',') + '|' + Object.keys(S.skipQ || {}).join(',') + '|' + Object.keys(S.laterQ || {}).join(','); if (!routeCache || routeCache.key !== key) routeCache = {key, val: route(goal, smart)}; return routeCache.val; }
+function routeC(goal){ const smart = S.mode === 'smart'; const key = (smart ? 'S|' + S.lvl + '|' + JSON.stringify(S.tl) + '|' + Object.keys(S.done).length + '|' + Object.keys(S.done).slice(-3).join(',') + '|' : 'F|') + goal + '|' + S.fac + '|' + (S.skip || []).join(',') + '|' + Object.keys(S.skipQ || {}).join(',') + '|' + Object.keys(S.laterQ || {}).join(','); if (!routeCache || routeCache.key !== key) routeCache = {key, val: route(goal, smart)}; return routeCache.val; }
 // Raid checklist: everything to do on one map for this step, so nothing is forgotten mid-raid
 const HANDIN = new Set(['giveItem','giveQuestItem','traderLevel','traderStanding','taskStatus','skill','sellItem','buildWeapon','dialogue','findItem']);
 const keyChip = t => t.keys ? '<span class="chip a" title="' + (t.kl ? 'On the flea from level ' + t.kl + ', or find it in raid' : 'Not on the flea: find it in raid') + '">🔑 ' + t.keys.map(g => g.map(esc).join(' or ')).join(' + ') + '</span>' : '';
@@ -644,6 +648,7 @@ function vRoadmap(){
   let k2 = 0;
   const smart = S.mode === 'smart';
   const modeBar = '<div class="modes"><button class="tog" data-mode="fixed" aria-pressed="' + !smart + '">Fixed route</button><button class="tog" data-mode="smart" aria-pressed="' + smart + '">Smart: adapts to your progress</button><span class="why">' + (smart ? 'Steps are re-planned from what you have done and your level (' + S.lvl + '). Done quests leave the list.' : 'The same route from level 1; ticked quests turn green.') + '</span></div>';
+  const tlBar = smart ? '<div class="panel tlbar"><span class="cond">Your loyalty levels</span><span class="why">Set them as in game so Smart mode knows which quests you can already take.</span><div class="tlrow">' + MAIN_TR.map(tr => '<label title="' + tr + '">' + face(tr) + '<select class="inp" data-tl="' + tr + '">' + [1,2,3,4].map(l => '<option value="' + l + '"' + ((S.tl[tr] || 1) === l ? ' selected' : '') + '>LL' + l + '</option>').join('') + '</select></label>').join('') + '</div></div>' : '';
   const nextRaid = () => {
     if (!smart) return '';
     const st = steps.filter(x => x.ids); if (!st.length) return '';
@@ -665,7 +670,7 @@ function vRoadmap(){
       + (wait.length ? '<p class="why"><b>Leave for later:</b> ' + wait.map(id => esc(by[id].n) + wiki(by[id]) + ' (' + by[id].ms.filter(m => soonM[m]).map(m => soonM[m] + ' more coming on ' + esc(m)).join(', ') + ')').join('; ') + '</p>' : '')
       + (ranked.length > 1 ? '<p class="why">Then: ' + ranked.slice(1, 4).map(m => esc(m) + ' (' + cntM[m] + ')').join(' · ') + '</p>' : '') + '</div>';
   };
-  return modeBar + nextRaid() + '<div class="rm-top"><div class="panel"><div class="cond mut">Your goal</div>' + goalSelect()
+  return modeBar + tlBar + nextRaid() + '<div class="rm-top"><div class="panel"><div class="cond mut">Your goal</div>' + goalSelect()
     + '<div class="big" style="margin-top:12px">' + pct + '%</div><div class="meter"><i style="width:' + pct + '%"></i></div><div class="why">' + all.length + ' quests on the route, ' + left + ' left. ' + esc(note) + '</div></div>'
     + '<div class="panel"><div class="cond mut">How to read it</div><p class="why" style="font-size:15px">Start at Step 1 and go down. Inside a step, do the quests in any order; quests on the same map are listed together. Mark quests as Done and they turn green with a tick; click the tick again to undo. The level on each step is the lowest PMC level its quests need.</p>'
     + '<p class="why">Quests that need a key (🔑) are placed from the level the key can be bought on the flea; if you find the key earlier, do them earlier.</p>'
