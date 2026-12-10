@@ -37,12 +37,34 @@ nav{display:flex;gap:4px;overflow-x:auto;margin-top:14px}
 nav a{flex:none;padding:10px 14px;text-decoration:none;color:var(--mut);font:600 18px "Barlow Condensed",sans-serif;border-bottom:3px solid transparent}
 nav a.on{color:var(--ink);border-color:var(--acc)}
 #sync{font-size:12px;color:var(--mut)}
+#rank{display:none;position:relative}
+#rank.on{display:block}
+.rk{display:flex;align-items:center;gap:10px;padding:6px 14px 6px 8px;border:1px solid var(--rc,#3d8fd6);border-radius:40px;background:linear-gradient(135deg,rgba(255,255,255,.06),rgba(0,0,0,.25));cursor:pointer;position:relative;overflow:hidden;color:var(--ink);box-shadow:0 0 18px -6px var(--rc,#3d8fd6)}
+.rk::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.22) 48%,transparent 66%);transform:translateX(-100%);animation:rkshine 4.5s ease-in-out infinite}
+@keyframes rkshine{0%,55%{transform:translateX(-100%)}85%,100%{transform:translateX(100%)}}
+.rk .em{font-size:30px;line-height:1;filter:drop-shadow(0 0 6px var(--rc,#3d8fd6));animation:rkbob 3s ease-in-out infinite}
+@keyframes rkbob{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px) scale(1.06)}}
+.rk b{display:block;font:700 19px "Barlow Condensed",sans-serif;letter-spacing:.04em;text-transform:uppercase;color:var(--rc,#3d8fd6)}
+.rk small{display:block;font-size:12.5px;color:var(--mut)}
+.rk.t5{--rc:#ffcf4a}.rk.t4{--rc:#5ee0ff}.rk.t3{--rc:#ff5a5a}.rk.t2{--rc:#e3a25a}.rk.t1{--rc:#9fb36b}.rk.t0{--rc:#8394a2}
+.rk.t5{background:linear-gradient(135deg,rgba(255,207,74,.22),rgba(60,40,0,.4))}
+.rk.t4{background:linear-gradient(135deg,rgba(94,224,255,.18),rgba(0,30,50,.4))}
+.rkpop{position:absolute;right:0;top:calc(100% + 8px);z-index:20;width:300px;background:#0e161e;border:1px solid var(--line);border-radius:10px;padding:12px 14px;box-shadow:0 12px 30px rgba(0,0,0,.6)}
+.rkpop .rr{display:flex;gap:10px;align-items:center;padding:5px 6px;border-radius:6px;color:var(--mut);font-size:14px}
+.rkpop .rr .em{font-size:20px;width:26px;text-align:center}
+.rkpop .rr.me{background:var(--chip);color:var(--ink);font-weight:600}
+.rkpop p{margin:8px 0 0;font-size:12.5px;color:var(--mut)}
+.toast{position:fixed;left:50%;top:22px;transform:translateX(-50%);z-index:50;background:#0e161e;border:1px solid var(--rc,#3d8fd6);border-radius:12px;padding:14px 22px;display:flex;gap:14px;align-items:center;box-shadow:0 0 40px -8px var(--rc,#3d8fd6);animation:tin .5s cubic-bezier(.2,1.4,.4,1)}
+.toast .em{font-size:40px}
+.toast b{display:block;font:700 22px "Barlow Condensed",sans-serif;color:var(--rc)}
+@keyframes tin{from{transform:translate(-50%,-30px) scale(.8);opacity:0}}
+
 </style>
 <header><div class="wrap">
  <div class="top">
   <div><h1>PMC <b>Briefing</b></h1><div class="sub" id="meta">Loading data from tarkov.dev…</div></div>
   <div class="ctl">
-   <span id="sync"></span>
+   <span id="sync"></span><div id="rank"></div>
   </div>
  </div>
  <nav id="nav"><a href="#roadmap">Roadmap</a><a href="#priority">Priority</a><a href="#quests">Quests</a><a href="#items">Items</a><a href="#kappa">Kappa</a><a href="#settings">Settings</a><a href="#skipped">Skipped</a></nav>
@@ -153,6 +175,7 @@ try { const l = JSON.parse(localStorage.getItem(LS)); if (l) S = {...S, ...l}; }
 function save(){
   S.ts = Date.now();
   try { localStorage.setItem(LS, JSON.stringify(S)); } catch(e) {}
+  queueRank();
   if (!db) return;
   clearTimeout(saveTimer); $('#sync').textContent = 'Saving…';
   saveTimer = setTimeout(() => {
@@ -160,6 +183,55 @@ function save(){
       .then(() => { $('#sync').textContent = 'Saved to your account'; }, () => { $('#sync').textContent = 'Saved in this browser only'; });
   }, 900);
 }
+
+
+// ---- Global ranking (shared, anonymous). Fill these two in to switch it on. ----
+const RANK_URL = 'https://owpxpumlcqngioyerilh.supabase.co';
+const RANK_KEY = 'sb_publishable_nnfAPcHmI4CN3BCopX92dg_kYbwx_mI';   // publishable key: safe in a public page
+const TIERS = [
+  ['🪖','Recruit','Below the top 50%'],
+  ['🎒','Looter','Top 50%'],
+  ['🎯','Veteran','Top 25%'],
+  ['💀','Chad','Top 5%'],
+  ['💎','Elite','Top 10 players'],
+  ['👑','Legend','#1 of all players']];
+let rankRes = null, rankTimer = null, rankOpen = false;
+const pid = (() => { try { let p = localStorage.getItem('eftTracker.pid'); if (!p) { p = crypto.randomUUID(); localStorage.setItem('eftTracker.pid', p); } return p; } catch(e) { return null; } })();
+function tierOf(r){ const top = r.rank / r.total * 100; if (r.rank === 1 && r.total >= 3) return 5; if (r.rank <= 10 && r.total >= 25) return 4; if (top <= 5) return 3; if (top <= 25) return 2; if (top <= 50) return 1; return 0; }
+function myScore(){ const k = kappaStats(), total = k.ks.length + MAIN_TR.length + 2, parts = k.kd + k.trOk + (S.lvl >= k.lvlNeed ? 1 : 0) + (S.fence >= 3 ? 1 : 0); return {kp: Math.round(parts / total * 10000) / 100, dn: Object.keys(S.done).filter(id => by[id]).length}; }
+async function pushRank(){
+  const demo = /[?&]demo=rank/.test(location.search);
+  if (!demo && (!RANK_URL || !RANK_KEY || !pid)) return;
+  const sc = myScore(); if (!sc.dn) return;
+  try {
+    let r;
+    if (demo) { const m = location.search.match(/rank=(\d+)/), n = location.search.match(/of=(\d+)/); r = {rank: m ? +m[1] : 37, total: n ? +n[1] : 1240}; }
+    else { const res = await fetch(RANK_URL + '/rest/v1/rpc/submit_score', {method: 'POST', headers: {'Content-Type': 'application/json', apikey: RANK_KEY}, body: JSON.stringify({pid, p_kp: sc.kp, p_dn: sc.dn})}); if (!res.ok) return; r = await res.json(); }
+    if (!r || !r.total) return;
+    const prev = rankRes ? tierOf(rankRes) : (S.rankTier ?? null);
+    rankRes = r; const t = tierOf(r);
+    if (prev != null && t > prev) toast(t);
+    if (S.rankTier !== t) { S.rankTier = t; try { localStorage.setItem(LS, JSON.stringify(S)); } catch(e) {} }
+    drawRank();
+  } catch(e) {}
+}
+function queueRank(){ clearTimeout(rankTimer); rankTimer = setTimeout(pushRank, 4000); }
+function drawRank(){
+  const el = $('#rank'); if (!el || !rankRes) return;
+  const r = rankRes, t = tierOf(r), [em, name] = TIERS[t], top = Math.max(1, Math.ceil(r.rank / r.total * 100));
+  const line = (r.rank <= 100 ? '#' + r.rank + ' of ' + r.total.toLocaleString('en') + ' · ' : '') + 'Top ' + top + '%';
+  el.className = 'on';
+  el.innerHTML = '<button class="rk t' + t + '" id="rkbtn" title="Your rank among all PMC Briefing players"><span class="em">' + em + '</span><span><b>' + name + '</b><small>' + line + '</small></span></button>'
+    + (rankOpen ? '<div class="rkpop">' + TIERS.map((x, i) => '<div class="rr' + (i === t ? ' me' : '') + '"><span class="em">' + x[0] + '</span><span>' + x[1] + ' <span class="mut">· ' + x[2] + '</span></span></div>').reverse().join('')
+      + '<p>Ranked by progress towards Kappa among ' + r.total.toLocaleString('en') + ' players. Anonymous: only your progress number is shared.</p></div>' : '');
+}
+function toast(t){
+  const [em, name, d] = TIERS[t], el = document.createElement('div');
+  el.className = 'toast'; el.style.setProperty('--rc', ['#8394a2','#9fb36b','#e3a25a','#ff5a5a','#5ee0ff','#ffcf4a'][t]);
+  el.innerHTML = '<span class="em">' + em + '</span><span><b>Rank up: ' + name + '!</b><span class="mut">' + d + '</span></span>';
+  document.body.appendChild(el); setTimeout(() => el.remove(), 4500);
+}
+document.addEventListener('click', e => { if (e.target.closest('#rkbtn')) { rankOpen = !rankOpen; drawRank(); } else if (rankOpen && !e.target.closest('.rkpop')) { rankOpen = false; drawRank(); } });
 
 const reqId = r => r.split('|')[0];
 const isDone = id => !!S.done[id];
@@ -694,14 +766,14 @@ async function boot(){
   kappaSet = new Set(T.filter(t => t.k).map(t => t.i)); if (col) { kappaSet.add(col.i); for (const a of ancestors(col.i)) kappaSet.add(a); }
   $('#meta').textContent = T.length + ' quests · tarkov.dev data from ' + D.v;
   if (S.skipQ && !S.laterQ) { S.laterQ = S.skipQ; S.skipQ = {}; }
-  syncHead(); render();
+  syncHead(); render(); pushRank();
   try {
     db = await window.claude?.use?.('db');
     if (db) {
       const snap = await Promise.race([db.doc('progress/main').get(), new Promise((_, rej) => setTimeout(() => rej('t'), 10000))]);
       const remote = snap && (snap.data ? (typeof snap.data === 'function' ? snap.data() : snap.data) : snap);
       if (remote && remote.ts > (S.ts || 0)) { S = {...S, ...remote}; try { localStorage.setItem(LS, JSON.stringify(S)); } catch(e) {} syncHead(); render(); }
-      $('#sync').textContent = 'Synced';
+      $('#sync').textContent = 'Synced'; pushRank();
       // live sync: changes saved from another tab or device (or by Claude) show up here at once
       db.doc('progress/main').onSnapshot(sn => { if (!sn.exists || sn.metadata.hasPendingWrites) return; const r = sn.data(); if (r && r.ts > (S.ts || 0)) { S = {...S, ...JSON.parse(JSON.stringify(r))}; if (S.skipQ && !S.laterQ) { S.laterQ = S.skipQ; S.skipQ = {}; } try { localStorage.setItem(LS, JSON.stringify(S)); } catch(e) {} syncHead(); render(); } }, () => {});
     }
