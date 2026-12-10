@@ -451,6 +451,9 @@ function route(goal, cur){
   const ok = t => t.r.every(r => done.has(reqId(r)) || !by[reqId(r)]) && t.l <= lvl && gvOk(t, cnt) && (t.tq || []).every(([tr, l]) => (LL[tr] || 1) >= l);
   const skip = t => (S.skip || []).includes(t.t);
   const steps = [], deferred = {}, paired = new Map(), skipWait = {};
+  // Optional quests never push the level you need above what the goal itself needs
+  const reqL = t => Math.max(t.l || 1, ...(t.tq || []).map(([tr, l]) => trRow(tr, l)[1]));
+  const capL = Math.max(1, ...[...needed].map(id => reqL(by[id])));
   for (let guard = 0; guard < 150; guard++) {
     const left = [...needed].filter(id => !done.has(id));
     const needCnt = new Set(), needRep = new Set(), needLL = new Set();
@@ -462,16 +465,32 @@ function route(goal, cur){
     if (!left.length && !needRep.size) break;
     const av = T.filter(t => !done.has(t.i) && facOk(t) && ok(t) && !(S.skipQ && S.skipQ[t.i]) && !(S.laterQ && S.laterQ[t.i])), avIds = new Set(av.map(t => t.i));
     const must = av.filter(t => needed.has(t.i));
-    const fill = av.filter(t => !needed.has(t.i)).map(t => { let sc = 0, w = '';
-      for (const [n, v] of (t.rp || [])) if (needRep.has(n) && v > 0) { sc += v * 3; w = 'rep:' + n; }
-      if (t.wl && needLL.has(t.t + '|' + t.wl)) { sc += 20; w = 'unlock:' + t.t; } else if (needCnt.has(t.t)) { sc += 1; w = w || 'unlock:' + t.t; }
-      if (skip(t) && !(w === 'rep:' + t.t || w === 'unlock:' + t.t && needLL.has(t.t + '|' + t.wl))) sc = 0;
-      return {t, sc, w}; }).filter(x => x.sc > 0).sort((a, b) => b.sc - a.sc || a.t.l - b.t.l).slice(0, 8);
+    // Greedy filler choice: each pick lowers the trader's remaining rep gap, so one trader isn't over-farmed
+    const gap = {}, gap0 = {}; for (const tr of needRep) { let tg = goal === 'kappa' && MAIN_TR.includes(tr) ? trRow(tr, 4)[2] : 0;
+      for (const id of left) for (const [t2, l] of (by[id].tq || [])) if (t2 === tr) tg = Math.max(tg, trRow(tr, l)[2]);
+      gap[tr] = Math.max(0, tg - (rep[tr] || 0)); gap0[tr] = Math.max(tg, 0.1); }
+    const pool = av.filter(t => !needed.has(t.i) && reqL(t) <= capL), fill = [], llTaken = {}, gotNx = {};
+    const score = t => { let sc = 0, w = '';
+      for (const [n, v] of (t.rp || [])) if (gap[n] > 0 && v > 0) {
+        // the next loyalty level matters most: cheap early quests that open a trader's next tier beat big late ones
+        const nx = (LL[n] || 1) < 4 ? Math.max(0, trRow(n, (LL[n] || 1) + 1)[2] - (rep[n] || 0) - (gotNx[n] || 0)) : 0;
+        // traders furthest from their target come first, so no single trader holds up the goal at the end
+        sc += ((nx > 0 ? 12 * Math.min(v, nx) / nx : 0) + 3 * Math.min(v, gap[n])) * (0.5 + gap[n] / gap0[n]); if (!w) w = 'rep:' + n; }
+      const lk = t.t + '|' + t.wl;
+      if (t.wl && needLL.has(lk) && (cnt[lk] || 0) + (llTaken[lk] || 0) < 99) { sc += 20; w = 'unlock:' + t.t; } else if (needCnt.has(t.t)) { sc += 0.5; w = w || 'unlock:' + t.t; }
+      if (skip(t) && !(w === 'rep:' + t.t || w === 'unlock:' + t.t && needLL.has(lk))) sc = 0;
+      return {t, sc, w}; };
+    while (fill.length < 12) {
+      let best = null; for (const t of pool) { if (fill.some(x => x.t === t)) continue; const x = score(t); if (x.sc > 0 && (!best || x.sc > best.sc || x.sc === best.sc && x.t.l < best.t.l)) best = x; }
+      if (!best) break; fill.push(best);
+      for (const [n, v] of (best.t.rp || [])) { if (gap[n] > 0) gap[n] = Math.max(0, gap[n] - v); if (v > 0) gotNx[n] = (gotNx[n] || 0) + v; }
+      if (best.t.wl) { const lk = best.t.t + '|' + best.t.wl; llTaken[lk] = (llTaken[lk] || 0) + 1; }
+    }
     const pick = [...must.map(t => t.i), ...fill.map(x => { why.set(x.t.i, x.w); return x.t.i; })];
     // same-raid extras: easy quests available now on a map you're already going to this step
     const raidMaps = new Map(); for (const id of pick) for (const m of (by[id].ms || [])) if (by[id].ms.length <= 4) raidMaps.set(m, (raidMaps.get(m) || 0) + 1);
     if (pick.length) {
-      const extra = av.filter(t => !pick.includes(t.i) && !skip(t) && t.ms && !t.keys && (t.x || 0) <= 10000 && (t.wl || 1) <= 2 && t.ms.some(m => raidMaps.has(m)))
+      const extra = av.filter(t => !pick.includes(t.i) && !skip(t) && reqL(t) <= capL && t.ms && !t.keys && (t.x || 0) <= 10000 && (t.wl || 1) <= 2 && t.ms.some(m => raidMaps.has(m)))
         .map(t => ({t, m: t.ms.filter(m => raidMaps.has(m)).sort((a, b) => raidMaps.get(b) - raidMaps.get(a))[0]}))
         .sort((a, b) => raidMaps.get(b.m) - raidMaps.get(a.m) || (a.t.x || 0) - (b.t.x || 0)).slice(0, 5);
       for (const e of extra) { why.set(e.t.i, 'map:' + e.m); pick.push(e.t.i); }
@@ -516,7 +535,8 @@ function route(goal, cur){
     lvl = Math.max(lvl, LVL(xp)); setLL();
     pick.sort((a, b) => (INTRO.has(b) - INTRO.has(a)) || (needed.has(b) - needed.has(a)) || by[a].t.localeCompare(by[b].t));
     const opened = T.filter(t => !done.has(t.i) && facOk(t) && ok(t) && !avIds.has(t.i) && relevant(t) && !(skip(t) && !needed.has(t.i))).map(t => t.i);
-    steps.push({ids: pick, opened, lvlFrom: lv0, lvlTo: lvl, ups: MAIN_TR.filter(tr => LL[tr] > before[tr]).map(tr => tr + ' LL' + LL[tr])});
+    const need = Math.max(steps.reduce((m, x) => Math.max(m, x.need || x.grind || 1), 1), ...pick.map(id => Math.max(by[id].l || 1, ...(by[id].tq || []).map(([tr, l]) => trRow(tr, l)[1]))));
+    steps.push({ids: pick, opened, need, lvlFrom: lv0, lvlTo: lvl, ups: MAIN_TR.filter(tr => LL[tr] > before[tr]).map(tr => tr + ' LL' + LL[tr])});
   }
   const stuck = [...needed].filter(id => !done.has(id));
   const note = goal === 'kappa' ? 'Collector chain plus enough trader quests for LL4 with every main trader. Fence rep 3 comes from Scav runs, not quests.' : '';
@@ -617,9 +637,9 @@ function vRoadmap(){
     if (s.grind) return '<section class="stage"><h2><span class="dot" style="border-color:var(--mut)"></span>Raid until level ' + s.grind + '</h2><p class="why">Nothing on the route opens before level ' + s.grind + '. Run raids (or side quests you like) to get there.</p></section>';
     k++; const maps = {}; for (const id of s.ids) for (const m of (by[id].ms || [])) maps[m] = (maps[m] || 0) + 1;
     const full = s.ids.every(isDone);
-    return '<section class="stage' + (full ? ' full' : '') + '" id="stp' + k + '"><h2><span class="dot">' + (full ? '✓' : '') + '</span>Step ' + k + (s.lvlFrom > 1 ? ' · from level ' + s.lvlFrom : '') + '</h2>'
+    return '<section class="stage' + (full ? ' full' : '') + '" id="stp' + k + '"><h2><span class="dot">' + (full ? '✓' : '') + '</span>Step ' + k + (s.need > 1 ? ' · level ' + s.need + '+' : '') + '</h2>'
       + '<p class="why">' + s.ids.length + ' quest' + (s.ids.length > 1 ? 's' : '') + ', any order.' + (Object.keys(maps).length ? ' Maps: ' + Object.entries(maps).sort((a, b) => b[1] - a[1]).map(([m, c]) => esc(m) + ' (' + c + ')').join(', ') + '.' : '')
-      + (s.ups.length || s.lvlTo > s.lvlFrom ? ' After this step: ' + [s.lvlTo > s.lvlFrom ? 'quest XP alone gets you to level ' + s.lvlTo : '', ...s.ups].filter(Boolean).map(x => '<span class="chip ok">' + esc(x) + '</span>').join('') : '') + '</p>'
+      + (s.ups.length ? ' After this step: ' + [...s.ups].filter(Boolean).map(x => '<span class="chip ok">' + esc(x) + '</span>').join('') : '') + '</p>'
       + lootFor(k - 1) + raidGroups(s.ids).flatMap(g => g.ids).map(node).join('') + '</section>'; }).join('');
   let k2 = 0;
   const smart = S.mode === 'smart';
@@ -647,7 +667,7 @@ function vRoadmap(){
   };
   return modeBar + nextRaid() + '<div class="rm-top"><div class="panel"><div class="cond mut">Your goal</div>' + goalSelect()
     + '<div class="big" style="margin-top:12px">' + pct + '%</div><div class="meter"><i style="width:' + pct + '%"></i></div><div class="why">' + all.length + ' quests on the route, ' + left + ' left. ' + esc(note) + '</div></div>'
-    + '<div class="panel"><div class="cond mut">How to read it</div><p class="why" style="font-size:15px">Start at Step 1 and go down. Inside a step, do the quests in any order; quests on the same map are listed together. Mark quests as Done and they turn green with a tick; click the tick again to undo. Levels shown count quest XP only; raids will put you higher.</p>'
+    + '<div class="panel"><div class="cond mut">How to read it</div><p class="why" style="font-size:15px">Start at Step 1 and go down. Inside a step, do the quests in any order; quests on the same map are listed together. Mark quests as Done and they turn green with a tick; click the tick again to undo. The level on each step is the lowest PMC level its quests need.</p>'
     + '<p class="why">Quests that need a key (🔑) are placed from the level the key can be bought on the flea; if you find the key earlier, do them earlier.</p>'
     + '<div class="why" style="margin-top:8px"><b>Skip traders</b> (only their quests required for the goal stay): ' + MAIN_TR.map(tr => '<label style="display:inline-flex;align-items:center;gap:4px;margin-right:10px;white-space:nowrap"><input type="checkbox" class="ck" data-skip="' + tr + '"' + ((S.skip || []).includes(tr) ? ' checked' : '') + '>' + face(tr, 22) + '</label>').join('') + '</div></div></div>'
     + (() => {
@@ -659,7 +679,7 @@ function vRoadmap(){
             return '<div class="hit">' + face(t.t, 28) + '<div class="nm"><b>' + esc(t.n) + '</b>' + wiki(t) + '<div class="why">' + mapsOf(t) + ' · ' + (isDone(t.i) ? '✓ done' : sk ? 'skipped' : st ? 'Step ' + st : 'not on this route') + '</div></div>'
               + (st || sk ? '<button class="btn" data-goto="' + esc(t.i) + '">Show</button>' : '') + '</div>'; }).join('') : '<p class="why">No quest matches.</p>') : '')
         + '</div>'; })()
-    + '<div class="strip">' + steps.filter(s => s.ids).map(s => { k2++; return '<button class="stg' + (k2 === 1 ? ' cur' : '') + '" data-jump="stp' + k2 + '"><b>Step ' + k2 + '</b><span class="why">' + s.ids.length + ' quests' + (s.lvlFrom > 1 ? ' · lvl ' + s.lvlFrom : '') + '</span></button>'; }).join('') + '</div>'
+    + '<div class="strip">' + steps.filter(s => s.ids).map(s => { k2++; return '<button class="stg' + (k2 === 1 ? ' cur' : '') + '" data-jump="stp' + k2 + '"><b>Step ' + k2 + '</b><span class="why">' + s.ids.length + ' quests' + (s.need > 1 ? ' · lvl ' + s.need + '+' : '') + '</span></button>'; }).join('') + '</div>'
     + (steps.length ? body : '<p class="mut">' + (!stuck.length ? 'Route complete. Pick another goal.' : '') + '</p>')
     + (skippedIds.length ? '<section class="stage" id="skippedsec"><h2><span class="dot" style="border-color:var(--mut)"></span>Skipped (' + skippedIds.length + ')</h2><p class="why">Skipped for good: left out of the route. Quests that need these wait below.</p>' + skippedIds.map(node).join('') + '</section>' : '')
     + (stuckLeft.length ? '<section class="stage"><h2><span class="dot"></span>Can’t place yet</h2><p class="why">' + (skippedIds.length ? 'Waiting on a skipped quest, or on' : 'These depend on') + ' things the planner can’t predict (story dialogue, events, Fence rep).</p>' + stuckLeft.map(node).join('') + '</section>' : '');
