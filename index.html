@@ -724,7 +724,7 @@ function vRoadmap(){
       + lootFor(k - 1) + raidGroups(s.ids).flatMap(g => g.ids).map(node).join('') + '</section>'; }).join('');
   let k2 = 0;
   const smart = S.mode === 'smart';
-  const modeBar = '<div class="modes"><button class="tog" data-mode="fixed" aria-pressed="' + !smart + '">Fixed route</button><button class="tog" data-mode="smart" aria-pressed="' + smart + '">Smart: adapts to your progress</button><span class="why">' + (smart ? 'Steps are re-planned from what you have done and your level (' + S.lvl + '). Done quests leave the list.' : 'The same route from level 1; ticked quests turn green.') + '</span></div>';
+  const modeBar = '<div class="modes"><button class="tog" data-mode="fixed" aria-pressed="' + !smart + '">Fixed route</button><button class="tog" data-mode="smart" aria-pressed="' + smart + '">SMART-BETA: adapts to your progress</button><span class="why">' + (smart ? 'Steps are re-planned from what you have done and your level (' + S.lvl + '). Done quests leave the list.' : 'The same route from level 1; ticked quests turn green.') + '</span></div>';
   const tlBar = smart ? '<div class="panel tlbar"><span class="cond">Your loyalty levels</span><span class="why">Worked out from the quests you have ticked and your level. If the game shows a higher level, pick it.</span><div class="tlrow">' + MAIN_TR.map(tr => '<label title="' + tr + '">' + face(tr) + '<select class="inp" data-tl="' + tr + '">' + '<option value="0"' + (!S.tl[tr] ? ' selected' : '') + '>Auto · LL' + autoLL(tr) + '</option>' + [1,2,3,4].map(l => '<option value="' + l + '"' + (S.tl[tr] === l ? ' selected' : '') + '>LL' + l + '</option>').join('') + '</select></label>').join('') + '</div></div>' : '';
   const nextRaid = () => {
     if (!smart) return '';
@@ -756,10 +756,11 @@ function vRoadmap(){
       const stepOf = {}; let kk = 0; for (const st of steps) if (st.ids) { kk++; for (const id of st.ids) stepOf[id] = kk; }
       const q = ui.rq.trim().toLowerCase();
       const hits = q.length < 2 ? [] : T.filter(t => facOk(t) && t.n.toLowerCase().includes(q)).sort((a, b) => (stepOf[a.i] || 999) - (stepOf[b.i] || 999)).slice(0, 10);
-      return '<div class="panel" style="margin-bottom:14px"><input class="inp" id="rq" placeholder="Search a quest on the route…" value="' + esc(ui.rq) + '" style="width:100%" autocomplete="off">'
+      return '<div class="panel" style="margin-bottom:14px"><input class="inp" id="rq" placeholder="Search any quest (you can mark it Done from here)…" value="' + esc(ui.rq) + '" style="width:100%" autocomplete="off">'
         + (q.length >= 2 ? (hits.length ? hits.map(t => { const st = stepOf[t.i], sk = S.skipQ && S.skipQ[t.i];
             return '<div class="hit">' + face(t.t, 28) + '<div class="nm"><b>' + esc(t.n) + '</b>' + wiki(t) + '<div class="why">' + mapsOf(t) + ' · ' + (isDone(t.i) ? '✓ done' : sk ? 'skipped' : st ? 'Step ' + st : 'not on this route') + '</div></div>'
-              + (st || sk ? '<button class="btn" data-goto="' + esc(t.i) + '">Show</button>' : '') + '</div>'; }).join('') : '<p class="why">No quest matches.</p>') : '')
+              + (st || sk ? '<button class="btn" data-goto="' + esc(t.i) + '">Show</button>' : '')
+              + (isDone(t.i) ? '<button class="btn g" data-undo="' + esc(t.i) + '" title="Click to undo">✓ Done</button>' : '<button class="btn" data-done="' + esc(t.i) + '">Done</button>') + '</div>'; }).join('') : '<p class="why">No quest matches.</p>') : '')
         + '</div>'; })()
     + '<div class="strip">' + steps.filter(s => s.ids).map(s => { k2++; return '<button class="stg' + (k2 === 1 ? ' cur' : '') + '" data-jump="stp' + k2 + '"><b>Step ' + k2 + '</b><span class="why">' + s.ids.length + ' quests' + (s.need > 1 ? ' · lvl ' + s.need + '+' : '') + '</span></button>'; }).join('') + '</div>'
     + (steps.length ? body : '<p class="mut">' + (!stuck.length ? 'Route complete. Pick another goal.' : '') + '</p>')
